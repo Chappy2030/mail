@@ -140,6 +140,27 @@ async function start() {
 const UNIFIED = [['@inbox', '📥', 'Inbox'], ['@sent', '📤', 'Sent'], ['@junk', '⚠️', 'Spam'], ['@trash', '🗑️', 'Trash']];
 const ICONS = { inbox: '📥', sent: '📤', junk: '⚠️', trash: '🗑️', drafts: '📝', archive: '🗄️', all: '🗂️', flagged: '⭐' };
 
+// Email providers, worked out from each account's server or address.
+const PROVIDERS = [
+  { id: 'gmail', label: 'Gmail', color: '#ea4335', re: /gmail|googlemail|google/ },
+  { id: 'outlook', label: 'Outlook', color: '#0078d4', re: /outlook|office365|hotmail|live\.|msn\./ },
+  { id: 'icloud', label: 'iCloud', color: '#8e8e93', re: /icloud|me\.com|mac\.com|mail\.me\./ },
+  { id: 'yahoo', label: 'Yahoo', color: '#6001d2', re: /yahoo|ymail|rocketmail/ },
+  { id: 'aol', label: 'AOL', color: '#ff0b00', re: /aol\./ },
+  { id: 'zoho', label: 'Zoho', color: '#e42527', re: /zoho/ },
+];
+const OTHER = { id: 'other', label: 'Other', color: '#6b7385' };
+function provider(a) {
+  if (!a) return OTHER;
+  const s = ((a.imapHost || '') + ' ' + (a.email || '')).toLowerCase();
+  return PROVIDERS.find((p) => p.re.test(s)) || OTHER;
+}
+const provOf = (acctId) => provider(acctById(acctId));
+// Providers that have at least one account, in a fixed order.
+const usedProviders = () => [...PROVIDERS, OTHER].filter((p) => S.accounts.some((a) => provider(a).id === p.id));
+// Messages shown after the provider tab filter.
+const visible = () => (S.prov && S.prov !== 'all' && S.view.acct === 'all' ? S.items.filter((m) => provOf(m.acct).id === S.prov) : S.items);
+
 function navItem(icon, label, on, click, dotColor) {
   return h('button', { class: 'item' + (on ? ' on' : ''), onclick: () => { document.body.classList.remove('show-side'); click(); } },
     dotColor ? h('span', { class: 'ic' }, h('span', { class: 'dot', style: 'background:' + dotColor })) : h('span', { class: 'ic' }, icon),
@@ -156,7 +177,8 @@ function renderNav() {
       nav.append(navItem(ic, label, mail && v.acct === 'all' && v.folder === f,
         () => openView({ acct: 'all', folder: f, title: S.accounts.length > 1 ? 'All ' + label.toLowerCase() : label })));
     }
-    for (const a of S.accounts) {
+    for (const p of usedProviders()) for (const a of S.accounts.filter((x) => provider(x).id === p.id)) {
+      if (a === S.accounts.find((x) => provider(x).id === p.id)) nav.append(h('div', { class: 'sec' }, h('span', { class: 'pbadge', style: 'background:' + p.color }, p.label)));
       nav.append(h('div', { class: 'sec acct', title: a.email, onclick: () => toggleAcct(a) },
         h('span', { class: 'dot', style: 'background:' + a.color }), h('span', { class: 'lbl' }, a.email), h('span', { class: 'muted' }, S.open[a.id] ? '▾' : '▸')));
       if (S.open[a.id]) {
@@ -231,14 +253,35 @@ async function load(append, quiet) {
   }
 }
 
+// Tabs above the combined inbox: All / Gmail / Outlook / …, each with its unread count.
+function renderTabs() {
+  const provs = usedProviders();
+  const tabs = $('#provTabs');
+  if (S.view.acct !== 'all' || provs.length < 2) { tabs.hidden = true; return; }
+  tabs.hidden = false;
+  const unread = (id) => S.items.filter((m) => !m.seen && (id === 'all' || provOf(m.acct).id === id)).length;
+  const tab = (id, label, color) => {
+    const n = unread(id);
+    return h('button', { class: 'ptab' + ((S.prov || 'all') === id ? ' on' : ''), role: 'tab', 'aria-selected': (S.prov || 'all') === id ? 'true' : 'false',
+      onclick: () => { S.prov = id; S.selected.clear(); renderBulk(); renderList(); } },
+      color ? h('span', { class: 'dot', style: 'background:' + color }) : null, label, n ? h('span', { class: 'count' }, n) : null);
+  };
+  tabs.replaceChildren(tab('all', 'All'), ...provs.map((p) => tab(p.id, p.label, p.color)));
+}
+
 function renderList() {
   const list = $('#list');
-  if (!S.items.length) {
-    list.replaceChildren(h('div', { class: 'empty' }, S.q ? 'Nothing matches that search.' : 'Nothing here. 🎉'));
+  renderTabs();
+  const items = visible();
+  if (!items.length) {
+    const which = S.prov && S.prov !== 'all' && S.view.acct === 'all' ? ' from ' + ([...PROVIDERS, OTHER].find((p) => p.id === S.prov) || OTHER).label : '';
+    list.replaceChildren(h('div', { class: 'empty' }, S.q ? 'Nothing matches that search.' : 'Nothing here' + which + '. 🎉'),
+      S.more ? h('button', { class: 'more', onclick: (e) => { e.target.disabled = true; S.page++; load(true); } }, 'Load more') : null);
     return;
   }
   const multi = S.accounts.length > 1;
-  const rows = S.items.map((m) => {
+  const showProv = multi && usedProviders().length > 1 && (S.prov || 'all') === 'all';
+  const rows = items.map((m) => {
     const k = key(m);
     const cb = h('input', { type: 'checkbox', 'aria-label': 'Select', checked: S.selected.has(k), onclick: (e) => {
       e.stopPropagation();
@@ -249,7 +292,8 @@ function renderList() {
     return h('div', { class: 'row' + (m.seen ? '' : ' unread') + (S.current && key(S.current) === k ? ' on' : ''), role: 'listitem', 'data-k': k, onclick: () => openMessage(m) },
       cb,
       h('div', { class: 'from' }, multi ? h('span', { class: 'dot', style: 'background:' + color(m.acct), title: (acctById(m.acct) || {}).email }) : null,
-        h('span', {}, fromName)),
+        h('span', { class: 'who' }, fromName),
+        showProv ? h('span', { class: 'pbadge', style: 'background:' + provOf(m.acct).color }, provOf(m.acct).label) : null),
       h('div', { class: 'date' }, h('span', { class: 'flags' }, m.flagged ? '★ ' : ''), m.attach ? '📎 ' : '', fmtDate(m.date)),
       h('div', { class: 'subj' }, m.subject || '(no subject)'));
   });
@@ -742,13 +786,14 @@ function showSettings(firstTime) {
 // ---------- keyboard ----------
 document.addEventListener('keydown', (e) => {
   if (e.target.closest('input,textarea,select') || !$('#modal').hidden || e.ctrlKey || e.metaKey || e.altKey || S.mode !== 'mail') return;
-  const i = S.current ? S.items.findIndex((m) => key(m) === key(S.current)) : -1;
-  if (e.key === 'j' && S.items[i + 1]) openMessage(S.items[i + 1]);
-  else if (e.key === 'k' && i > 0) openMessage(S.items[i - 1]);
+  const list = visible();
+  const i = S.current ? list.findIndex((m) => key(m) === key(S.current)) : -1;
+  if (e.key === 'j' && list[i + 1]) openMessage(list[i + 1]);
+  else if (e.key === 'k' && i > 0) openMessage(list[i - 1]);
   else if (e.key === 'c') { e.preventDefault(); compose(null, null); }
   else if (e.key === '/') { e.preventDefault(); $('#search').focus(); }
   else if (S.current && S.msg && key(S.msg.listItem) === key(S.current)) {
-    const next = S.items[i + 1] || S.items[i - 1];
+    const next = list[i + 1] || list[i - 1];
     if (e.key === 'e' || e.key === '#') { act_([S.current], e.key === 'e' ? 'archive' : 'delete').then(() => { if (next) openMessage(next); }); }
     else if (e.key === 'r') { e.preventDefault(); compose('reply', S.msg); }
     else if (e.key === 'a') { e.preventDefault(); compose('all', S.msg); }
