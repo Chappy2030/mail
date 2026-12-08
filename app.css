@@ -159,3 +159,9 @@ details summary { cursor: pointer; color: var(--muted); margin-top: 12px; }
 .ptab .count { font-size: 11px; font-weight: 700; background: #0003; border-radius: 99px; padding: 0 6px; }
 .pbadge { font-size: 10px; font-weight: 700; color: #fff; border-radius: 4px; padding: 1px 5px; letter-spacing: .02em; text-transform: none; flex: none; }
 .row .from .who { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.burner-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: 13px; margin: 0; cursor: pointer; white-space: nowrap; }
+.card > .burner-toggle, form .burner-toggle { white-space: normal; align-items: flex-start; }
+.burner-toggle input { width: auto; margin: 2px 0 0; accent-color: #f76b15; }
+@media (max-width: 820px) { .acct-row { flex-wrap: wrap; } }
+#side { overflow-x: hidden; }
+nav .acct .lbl { flex: 1; min-width: 0; white-space: nowrap; }

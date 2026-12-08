@@ -155,11 +155,20 @@ function provider(a) {
   const s = ((a.imapHost || '') + ' ' + (a.email || '')).toLowerCase();
   return PROVIDERS.find((p) => p.re.test(s)) || OTHER;
 }
-const provOf = (acctId) => provider(acctById(acctId));
-// Providers that have at least one account, in a fixed order.
-const usedProviders = () => [...PROVIDERS, OTHER].filter((p) => S.accounts.some((a) => provider(a).id === p.id));
-// Messages shown after the provider tab filter.
-const visible = () => (S.prov && S.prov !== 'all' && S.view.acct === 'all' ? S.items.filter((m) => provOf(m.acct).id === S.prov) : S.items);
+// Burner accounts (addresses used only for sign-ups) get their own group instead of their provider's.
+const BURNER = { id: 'burner', label: '🔥 Burners', color: '#f76b15' };
+const group = (a) => (a && a.burner ? BURNER : provider(a));
+const provOf = (acctId) => group(acctById(acctId));
+// Groups that have at least one account, in a fixed order (burners last).
+const usedProviders = () => [...PROVIDERS, OTHER, BURNER].filter((p) => S.accounts.some((a) => group(a).id === p.id));
+const isBurner = (acctId) => !!(acctById(acctId) || {}).burner;
+// Messages shown after the tab filter. "All" leaves burner mail out so it doesn't clutter the main inbox.
+const visible = () => {
+  if (S.view.acct !== 'all') return S.items;
+  const tab = S.prov || 'all';
+  if (tab === 'all') return S.accounts.every((a) => a.burner) ? S.items : S.items.filter((m) => !isBurner(m.acct));
+  return S.items.filter((m) => provOf(m.acct).id === tab);
+};
 
 function navItem(icon, label, on, click, dotColor) {
   return h('button', { class: 'item' + (on ? ' on' : ''), onclick: () => { document.body.classList.remove('show-side'); click(); } },
@@ -177,8 +186,8 @@ function renderNav() {
       nav.append(navItem(ic, label, mail && v.acct === 'all' && v.folder === f,
         () => openView({ acct: 'all', folder: f, title: S.accounts.length > 1 ? 'All ' + label.toLowerCase() : label })));
     }
-    for (const p of usedProviders()) for (const a of S.accounts.filter((x) => provider(x).id === p.id)) {
-      if (a === S.accounts.find((x) => provider(x).id === p.id)) nav.append(h('div', { class: 'sec' }, h('span', { class: 'pbadge', style: 'background:' + p.color }, p.label)));
+    for (const p of usedProviders()) for (const a of S.accounts.filter((x) => group(x).id === p.id)) {
+      if (a === S.accounts.find((x) => group(x).id === p.id)) nav.append(h('div', { class: 'sec' }, h('span', { class: 'pbadge', style: 'background:' + p.color }, p.label)));
       nav.append(h('div', { class: 'sec acct', title: a.email, onclick: () => toggleAcct(a) },
         h('span', { class: 'dot', style: 'background:' + a.color }), h('span', { class: 'lbl' }, a.email), h('span', { class: 'muted' }, S.open[a.id] ? '▾' : '▸')));
       if (S.open[a.id]) {
@@ -257,16 +266,20 @@ async function load(append, quiet) {
 function renderTabs() {
   const provs = usedProviders();
   const tabs = $('#provTabs');
+  if (S.prov && S.prov !== 'all' && !provs.some((p) => p.id === S.prov)) S.prov = 'all';
   if (S.view.acct !== 'all' || provs.length < 2) { tabs.hidden = true; return; }
   tabs.hidden = false;
-  const unread = (id) => S.items.filter((m) => !m.seen && (id === 'all' || provOf(m.acct).id === id)).length;
+  const unread = (id) => S.items.filter((m) => !m.seen && (id === 'all' ? !isBurner(m.acct) : provOf(m.acct).id === id)).length;
   const tab = (id, label, color) => {
     const n = unread(id);
     return h('button', { class: 'ptab' + ((S.prov || 'all') === id ? ' on' : ''), role: 'tab', 'aria-selected': (S.prov || 'all') === id ? 'true' : 'false',
       onclick: () => { S.prov = id; S.selected.clear(); renderBulk(); renderList(); } },
       color ? h('span', { class: 'dot', style: 'background:' + color }) : null, label, n ? h('span', { class: 'count' }, n) : null);
   };
-  tabs.replaceChildren(tab('all', 'All'), ...provs.map((p) => tab(p.id, p.label, p.color)));
+  const hasBurners = provs.includes(BURNER);
+  tabs.replaceChildren(tab('all', hasBurners ? 'Main' : 'All'), ...provs.map((p) => tab(p.id, p.label, p.id === 'burner' ? null : p.color)));
+  const on = tabs.querySelector('.ptab.on');
+  if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - tabs.offsetLeft - 12);
 }
 
 function renderList() {
@@ -274,7 +287,7 @@ function renderList() {
   renderTabs();
   const items = visible();
   if (!items.length) {
-    const which = S.prov && S.prov !== 'all' && S.view.acct === 'all' ? ' from ' + ([...PROVIDERS, OTHER].find((p) => p.id === S.prov) || OTHER).label : '';
+    const which = S.prov && S.prov !== 'all' && S.view.acct === 'all' ? ' in ' + ([...PROVIDERS, OTHER, BURNER].find((p) => p.id === S.prov) || OTHER).label : '';
     list.replaceChildren(h('div', { class: 'empty' }, S.q ? 'Nothing matches that search.' : 'Nothing here' + which + '. 🎉'),
       S.more ? h('button', { class: 'more', onclick: (e) => { e.target.disabled = true; S.page++; load(true); } }, 'Load more') : null);
     return;
@@ -601,7 +614,7 @@ function showCleanup() {
 function renderCleanup() {
   const w = $('#wide');
   const acctSel = h('select', { onchange: (e) => (CU.acct = e.target.value) },
-    h('option', { value: 'all' }, 'All accounts'), S.accounts.map((a) => h('option', { value: a.id, selected: CU.acct === a.id }, a.email)));
+    h('option', { value: 'all' }, 'All accounts'), S.accounts.map((a) => h('option', { value: a.id, selected: CU.acct === a.id }, a.email + (a.burner ? ' (burner)' : ''))));
   const scanSel = h('select', { onchange: (e) => (CU.scan = +e.target.value) },
     [500, 1000, 2000, 5000].map((n) => h('option', { value: n, selected: CU.scan === n }, 'Newest ' + n)));
   const btn = h('button', { class: 'primary', onclick: scan }, CU.data ? 'Scan again' : 'Scan my inbox');
@@ -690,10 +703,23 @@ function showSettings(firstTime) {
   closeReader();
   const w = $('#wide');
   const acctList = h('div', {});
+  const burnerI = h('input', { type: 'checkbox' });
+  async function setBurner(a, box) {
+    box.disabled = true;
+    try {
+      await api('accounts/burner', { id: a.id, burner: box.checked });
+      a.burner = box.checked;
+      renderNav();
+      toast(a.email + (a.burner ? ' is now a burner' : ' is back in your main inbox'));
+    } catch (x) { box.checked = !box.checked; fail(x); }
+    box.disabled = false;
+  }
   const drawAccts = () => acctList.replaceChildren(...(S.accounts.length ? S.accounts.map((a) => h('div', { class: 'acct-row' },
     h('span', { class: 'dot', style: 'background:' + a.color }),
     h('div', { class: 'grow' }, h('div', {}, h('strong', {}, a.email), a.name ? h('span', { class: 'muted' }, ' · ' + a.name) : null),
       h('div', { class: 'muted small' }, a.imapHost + ' · ' + a.smtpHost)),
+    h('label', { class: 'burner-toggle', title: 'Burner accounts get their own tab and stay out of your main inbox' },
+      h('input', { type: 'checkbox', checked: !!a.burner, onchange: (e) => setBurner(a, e.target) }), '🔥 Burner'),
     h('button', { onclick: () => fillForm(a) }, 'Edit'),
     h('button', { class: 'danger', onclick: () => removeAcct(a) }, 'Remove'))) : [h('p', { class: 'muted' }, 'No accounts yet.')]));
   drawAccts();
@@ -712,6 +738,8 @@ function showSettings(firstTime) {
       h('label', {}, 'Your name (shown when you send)', inp('name', { autocomplete: 'off' }))),
     help,
     h('label', {}, 'App password', inp('password', { type: 'password', autocomplete: 'new-password', required: true })),
+    h('label', { class: 'burner-toggle', style: 'margin-top:12px' }, burnerI,
+      '🔥 Burner account — one I only use for signing up to things. Its mail goes in the Burners tab, not my main inbox.'),
     h('details', { id: 'adv' }, h('summary', {}, 'Server settings'),
       h('div', { class: 'grid2' },
         h('label', {}, 'Incoming (IMAP) server', inp('imapHost')), h('label', {}, 'IMAP port', inp('imapPort', { inputmode: 'numeric', value: '993' })),
@@ -738,6 +766,7 @@ function showSettings(firstTime) {
     editing = a.id;
     title.textContent = 'Edit ' + a.email;
     for (const k of ['email', 'name', 'imapHost', 'imapPort', 'smtpHost', 'smtpPort', 'user']) F[k].value = a[k] || '';
+    burnerI.checked = !!a.burner;
     F.password.value = '';
     F.password.placeholder = 'Enter the app password again to save';
     $('#adv').open = true;
@@ -753,6 +782,7 @@ function showSettings(firstTime) {
     b.disabled = true; b.replaceChildren(h('span', { class: 'spin' }), ' Checking…');
     const body = { id: editing || '' };
     for (const k of Object.keys(F)) body[k] = F[k].value;
+    body.burner = burnerI.checked;
     if (!body.user) body.user = body.email;
     try {
       await api('accounts', body);

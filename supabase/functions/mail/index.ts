@@ -578,10 +578,10 @@ async function smtpSend(a: FullAcct, rcpts: string[], msg: string) {
 }
 
 // ---------------------------------------------------------------- accounts
-interface FullAcct { id: string; email: string; name: string; imap_host: string; imap_port: number; smtp_host: string; smtp_port: number; username: string; secret_id: string; color: string; password: string }
+interface FullAcct { id: string; burner: boolean; email: string; name: string; imap_host: string; imap_port: number; smtp_host: string; smtp_port: number; username: string; secret_id: string; color: string; password: string }
 
 async function loadAccounts(admin: SupabaseClient, uid: string): Promise<Omit<FullAcct, "password">[]> {
-  const { data, error } = await admin.from("mail_accounts").select("id,email,name,imap_host,imap_port,smtp_host,smtp_port,username,secret_id,color").eq("user_id", uid).order("created_at");
+  const { data, error } = await admin.from("mail_accounts").select("id,email,name,imap_host,imap_port,smtp_host,smtp_port,username,secret_id,color,burner").eq("user_id", uid).order("created_at");
   if (error) throw error;
   return data ?? [];
 }
@@ -762,10 +762,18 @@ async function route(b: any, uid: string, admin: SupabaseClient): Promise<unknow
       const old = accts.find((x) => x.id === str("id"));
       const { data: sid, error: se } = await admin.rpc("mail_set_secret", { p_id: old?.secret_id ?? null, p_value: pass });
       if (se) throw se;
-      const row = { user_id: uid, email, name: str("name").trim().slice(0, 80), imap_host: imapHost, imap_port: imapPort, smtp_host: smtpHost, smtp_port: smtpPort, username: user, secret_id: sid,
+      const row = { user_id: uid, email, name: str("name").trim().slice(0, 80), imap_host: imapHost, imap_port: imapPort, smtp_host: smtpHost, smtp_port: smtpPort, username: user, secret_id: sid, burner: b.burner === true || b.burner === "true",
         color: old?.color ?? (COLORS.find((c) => !accts.some((x) => x.color === c)) ?? COLORS[accts.length % COLORS.length]) };
       const res = old ? await admin.from("mail_accounts").update(row).eq("id", old.id).eq("user_id", uid) : await admin.from("mail_accounts").insert(row);
       if (res.error) throw res.error;
+      return { ok: true };
+    }
+
+    case "accounts/burner": {
+      const a = accts.find((x) => x.id === str("id"));
+      if (!a) throw new HttpErr(404, "That account isn't set up");
+      const { error } = await admin.from("mail_accounts").update({ burner: b.burner === true }).eq("id", a.id).eq("user_id", uid);
+      if (error) throw error;
       return { ok: true };
     }
 

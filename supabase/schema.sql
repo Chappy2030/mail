@@ -17,6 +17,8 @@ create table if not exists public.mail_accounts (
   color      text not null default '#4f7cff',
   created_at timestamptz not null default now()
 );
+-- Burner accounts: addresses only used for sign-ups, shown in their own tab.
+alter table public.mail_accounts add column if not exists burner boolean not null default false;
 create index if not exists mail_accounts_user on public.mail_accounts (user_id);
 alter table public.mail_accounts enable row level security;
 alter table public.mail_accounts force row level security;
