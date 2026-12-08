@@ -1,0 +1,62 @@
+-- ChappyMail: tables for the "mail" edge function, in the same Supabase project as Money Thing.
+-- Run once in the Supabase SQL editor. Safe to re-run.
+-- The browser never touches these: no grants or policies for anon/authenticated.
+-- Only the edge function (service role) reads them, after checking the user's login.
+
+create table if not exists public.mail_accounts (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  email      text not null check (length(email) < 320),
+  name       text not null default '',
+  imap_host  text not null,
+  imap_port  integer not null default 993,
+  smtp_host  text not null,
+  smtp_port  integer not null default 465,
+  username   text not null,
+  secret_id  uuid not null,          -- app password, encrypted in Supabase Vault
+  color      text not null default '#4f7cff',
+  created_at timestamptz not null default now()
+);
+create index if not exists mail_accounts_user on public.mail_accounts (user_id);
+alter table public.mail_accounts enable row level security;
+alter table public.mail_accounts force row level security;
+revoke all on public.mail_accounts from public, anon, authenticated;
+
+-- Who may use ChappyMail at all (sign-ups are open for Money Thing).
+create table if not exists public.mail_allowed (
+  user_id uuid primary key references auth.users (id) on delete cascade
+);
+alter table public.mail_allowed enable row level security;
+alter table public.mail_allowed force row level security;
+revoke all on public.mail_allowed from public, anon, authenticated;
+
+-- Vault helpers, callable only by the service role.
+create or replace function public.mail_set_secret(p_id uuid, p_value text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_id is null then
+    return vault.create_secret(p_value);
+  end if;
+  perform vault.update_secret(p_id, p_value);
+  return p_id;
+end $$;
+
+create or replace function public.mail_get_secret(p_id uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select decrypted_secret from vault.decrypted_secrets where id = p_id
+$$;
+
+create or replace function public.mail_delete_secret(p_id uuid) returns void
+language sql security definer set search_path = '' as $$
+  delete from vault.secrets where id = p_id
+$$;
+
+revoke all on function public.mail_set_secret(uuid, text) from public, anon, authenticated;
+revoke all on function public.mail_get_secret(uuid) from public, anon, authenticated;
+revoke all on function public.mail_delete_secret(uuid) from public, anon, authenticated;
+grant execute on function public.mail_set_secret(uuid, text) to service_role;
+grant execute on function public.mail_get_secret(uuid) to service_role;
+grant execute on function public.mail_delete_secret(uuid) to service_role;
+
+-- Let your Money Thing login use ChappyMail (change the email if needed):
+-- insert into public.mail_allowed (user_id) select id from auth.users where email = 'you@example.com' on conflict do nothing;

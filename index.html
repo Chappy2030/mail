@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data: https:; connect-src https://ylmqvrefuphrbldrslvi.supabase.co wss://ylmqvrefuphrbldrslvi.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ChappyMail</title>
+<link rel="icon" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#111318">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<div id="login" class="login" hidden>
+  <form id="loginForm" class="login-card">
+    <img src="icon.svg" alt="" width="56" height="56">
+    <h1>ChappyMail</h1>
+    <p class="muted small" id="loginHint">Sign in with your Money Thing account.</p>
+    <div id="pwStep">
+      <label>Email <input id="loginEmail" type="email" autocomplete="username"></label>
+      <label>Password <input id="loginPw" type="password" autocomplete="current-password"></label>
+    </div>
+    <div id="codeStep" hidden>
+      <label>6-digit code from your authenticator app <input id="loginCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
+    </div>
+    <button class="primary" type="submit" id="loginBtn">Sign in</button>
+    <p id="loginErr" class="err" role="alert"></p>
+    <p class="small"><a href="https://money.chappy.fish/" id="forgotLink">Forgot password?</a> <button type="button" class="ghost small" id="loginOut" hidden>Use a different account</button></p>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <aside id="side">
+    <div class="brand"><img src="icon.svg" alt="" width="26" height="26"> ChappyMail</div>
+    <button id="composeBtn" class="primary compose">✎ Compose</button>
+    <nav id="nav"></nav>
+  </aside>
+  <div id="scrim"></div>
+
+  <section id="listPane">
+    <header class="bar">
+      <button class="icon only-narrow" id="menuBtn" aria-label="Menu">☰</button>
+      <h2 id="listTitle">Inbox</h2>
+      <button class="icon" id="refreshBtn" title="Refresh" aria-label="Refresh">↻</button>
+    </header>
+    <form id="searchForm" class="search"><input id="search" type="search" placeholder="Search mail" aria-label="Search mail"></form>
+    <div id="bulk" class="bulk" hidden>
+      <span id="bulkCount"></span>
+      <button data-bulk="archive">Archive</button>
+      <button data-bulk="delete">Delete</button>
+      <button data-bulk="read">Read</button>
+      <button data-bulk="unread">Unread</button>
+      <button data-bulk="clear" class="ghost">✕</button>
+    </div>
+    <div id="errors"></div>
+    <div id="list" class="list" role="list"></div>
+  </section>
+
+  <section id="readPane">
+    <div id="readEmpty" class="empty">Pick an email to read it.</div>
+    <article id="reader" hidden>
+      <header class="bar reader-bar">
+        <button class="icon only-narrow" id="backBtn" aria-label="Back">←</button>
+        <div class="actions" id="readActions"></div>
+      </header>
+      <div class="reader-head">
+        <h1 id="rSubject"></h1>
+        <div class="meta">
+          <div class="avatar" id="rAvatar"></div>
+          <div class="who">
+            <div><strong id="rFromName"></strong> <span class="muted" id="rFromEmail"></span></div>
+            <div class="muted small" id="rTo"></div>
+          </div>
+          <div class="muted small" id="rDate"></div>
+        </div>
+        <div id="imgBar" class="notice" hidden>Pictures are hidden to stop senders tracking you. <button id="loadImgBtn">Show pictures</button></div>
+      </div>
+      <iframe id="rFrame" title="Email" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
+      <div id="rAtts" class="atts"></div>
+    </article>
+  </section>
+
+  <section id="wide" hidden></section>
+</div>
+
+<div id="modal" class="modal" hidden></div>
+<div id="toast" class="toast" role="status"></div>
+<script src="vendor/supabase-2.119.2.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
