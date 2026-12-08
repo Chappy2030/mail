@@ -30,6 +30,10 @@ alter table public.mail_allowed enable row level security;
 alter table public.mail_allowed force row level security;
 revoke all on public.mail_allowed from public, anon, authenticated;
 
+-- Newer projects don't grant tables to service_role automatically; the edge function needs these.
+grant select, insert, update, delete on public.mail_accounts to service_role;
+grant select on public.mail_allowed to service_role;
+
 -- Vault helpers, callable only by the service role.
 create or replace function public.mail_set_secret(p_id uuid, p_value text) returns uuid
 language plpgsql security definer set search_path = '' as $$
