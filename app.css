@@ -165,3 +165,8 @@ details summary { cursor: pointer; color: var(--muted); margin-top: 12px; }
 @media (max-width: 820px) { .acct-row { flex-wrap: wrap; } }
 #side { overflow-x: hidden; }
 nav .acct .lbl { flex: 1; min-width: 0; white-space: nowrap; }
+.quick-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.oauth-btn { display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; font-weight: 600; }
+.oauth-logo { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; color: #fff; font-size: 13px; font-weight: 700; }
+.oauth-google .oauth-logo { background: #ea4335; }
+.oauth-microsoft .oauth-logo { background: #0078d4; }

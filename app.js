@@ -131,10 +131,34 @@ async function start() {
   S.me = session.user.email;
   $('#login').hidden = true;
   $('#app').hidden = false;
+  // Back from "Sign in with Google/Microsoft": the provider sent us ?code=…&state=….
+  const q = new URLSearchParams(location.search);
+  let oauthErr = '';
+  if (q.has('state') || q.has('error')) {
+    history.replaceState(null, '', location.pathname);
+    if (q.get('error')) oauthErr = q.get('error') === 'access_denied' ? 'Sign-in was cancelled.' : 'Sign-in failed: ' + (q.get('error_description') || q.get('error'));
+    else {
+      toast('Adding your account…');
+      try {
+        const r = await api('oauth/finish', { code: q.get('code') || '', state: q.get('state') });
+        S.accounts = await api('accounts');
+        S.folders = {};
+        toast(r.email + ' added ✓');
+      } catch (e) { oauthErr = e.message; }
+    }
+  }
   renderNav();
-  if (!S.accounts.length) showSettings(true);
+  if (oauthErr || !S.accounts.length) { showSettings(!S.accounts.length); if (oauthErr) toast(oauthErr, true); }
   else openView({ acct: 'all', folder: '@inbox', title: 'All inboxes' });
 }
+
+// Sends the browser to Google/Microsoft; they send it back to start() above.
+async function oauthGo(provider, burner, btn) {
+  if (btn) btn.disabled = true;
+  try { const r = await api('oauth/start', { provider, burner: !!burner }); location.href = r.url; }
+  catch (e) { fail(e); if (btn) btn.disabled = false; }
+}
+const OAUTH_NAMES = { google: 'Google', microsoft: 'Microsoft' };
 
 // ---------- sidebar ----------
 const UNIFIED = [['@inbox', '📥', 'Inbox'], ['@sent', '📤', 'Sent'], ['@junk', '⚠️', 'Spam'], ['@trash', '🗑️', 'Trash']];
@@ -687,9 +711,9 @@ function renderCleanup() {
 // ---------- settings ----------
 const PRESETS = [
   { re: /^(gmail|googlemail)\.com$/, imap: 'imap.gmail.com', smtp: 'smtp.gmail.com', smtpPort: 465,
-    help: 'Gmail: turn on 2-Step Verification, then make an app password at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a> and paste it below.' },
+    help: 'Easiest: use <strong>Sign in with Google</strong> above. Or: turn on 2-Step Verification, then make an app password at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a> and paste it below.' },
   { re: /^(outlook|hotmail|live|msn)\.[a-z.]+$/, imap: 'outlook.office365.com', smtp: 'smtp-mail.outlook.com', smtpPort: 587,
-    help: 'Outlook/Hotmail: make an app password under Microsoft account → Security → Advanced security options. Microsoft has been switching off password sign-in for mail apps, so this may be refused. Outlook can be read and cleaned up here, but not sent from.' },
+    help: 'Easiest: use <strong>Sign in with Microsoft</strong> above (it can send, too). Or: make an app password under Microsoft account → Security → Advanced security options. Microsoft has been switching off password sign-in for mail apps, so this may be refused. Outlook can be read and cleaned up here, but not sent from.' },
   { re: /^(icloud|me|mac)\.com$/, imap: 'imap.mail.me.com', smtp: 'smtp.mail.me.com', smtpPort: 587,
     help: 'iCloud: make an app-specific password at <a href="https://account.apple.com" target="_blank" rel="noopener noreferrer">account.apple.com</a> → Sign-In and Security. iCloud can be read and cleaned up here, but not sent from.' },
   { re: /^(yahoo|ymail|rocketmail)\.[a-z.]+$/, imap: 'imap.mail.yahoo.com', smtp: 'smtp.mail.yahoo.com', smtpPort: 465,
@@ -717,19 +741,33 @@ function showSettings(firstTime) {
   const drawAccts = () => acctList.replaceChildren(...(S.accounts.length ? S.accounts.map((a) => h('div', { class: 'acct-row' },
     h('span', { class: 'dot', style: 'background:' + a.color }),
     h('div', { class: 'grow' }, h('div', {}, h('strong', {}, a.email), a.name ? h('span', { class: 'muted' }, ' · ' + a.name) : null),
-      h('div', { class: 'muted small' }, a.imapHost + ' · ' + a.smtpHost)),
+      h('div', { class: 'muted small' }, OAUTH_NAMES[a.auth] ? 'Signed in with ' + OAUTH_NAMES[a.auth] : a.imapHost + ' · ' + a.smtpHost)),
     h('label', { class: 'burner-toggle', title: 'Burner accounts get their own tab and stay out of your main inbox' },
       h('input', { type: 'checkbox', checked: !!a.burner, onchange: (e) => setBurner(a, e.target) }), '🔥 Burner'),
-    h('button', { onclick: () => fillForm(a) }, 'Edit'),
+    OAUTH_NAMES[a.auth] ? h('button', { onclick: (e) => oauthGo(a.auth, a.burner, e.target), title: 'Use this if the account stops loading' }, 'Sign in again')
+      : h('button', { onclick: () => fillForm(a) }, 'Edit'),
     h('button', { class: 'danger', onclick: () => removeAcct(a) }, 'Remove'))) : [h('p', { class: 'muted' }, 'No accounts yet.')]));
   drawAccts();
+
+  // one-click sign-in (only shows providers whose app is set up in the function)
+  const quickBurner = h('input', { type: 'checkbox' });
+  const quickBtns = h('div', { class: 'quick-btns' });
+  const quick = h('div', { class: 'card', hidden: true }, h('h3', { style: 'margin-top:0' }, 'Add an account the easy way'),
+    h('p', { class: 'muted' }, 'Sign in with your provider. No app password needed.'), quickBtns,
+    h('label', { class: 'burner-toggle', style: 'margin-top:12px' }, quickBurner, '🔥 Add it as a burner account'));
+  api('oauth/providers').then((list) => {
+    if (!Array.isArray(list) || !list.length) return;
+    quickBtns.replaceChildren(...list.map((p) => h('button', { class: 'oauth-btn oauth-' + p, onclick: (e) => oauthGo(p, quickBurner.checked, e.currentTarget) },
+      h('span', { class: 'oauth-logo' }, p === 'google' ? 'G' : '⊞'), 'Sign in with ' + OAUTH_NAMES[p])));
+    quick.hidden = false;
+  }).catch(() => {});
 
   // add / edit account form
   const F = {};
   const inp = (k, attrs) => (F[k] = h('input', attrs || {}));
   const help = h('div', { class: 'help', hidden: true });
   const err = h('p', { class: 'err' });
-  const title = h('h3', {}, 'Add an account');
+  const title = h('h3', {}, 'Add an account with an app password');
   let editing = null;
   const form = h('form', { class: 'card', onsubmit: save },
     title,
@@ -773,7 +811,7 @@ function showSettings(firstTime) {
     form.scrollIntoView({ behavior: 'smooth' });
   }
   function resetForm() {
-    editing = null; title.textContent = 'Add an account'; form.reset(); help.hidden = true; err.textContent = ''; F.password.placeholder = '';
+    editing = null; title.textContent = 'Add an account with an app password'; form.reset(); help.hidden = true; err.textContent = ''; F.password.placeholder = '';
   }
   async function save(e) {
     e.preventDefault();
@@ -809,6 +847,7 @@ function showSettings(firstTime) {
     h('div', { class: 'bar', style: 'padding:0;border:none;min-height:0' }, h('button', { class: 'icon only-narrow', onclick: () => document.body.classList.add('show-side') }, '☰'), h('h2', {}, '⚙️ Settings')),
     firstTime ? h('p', {}, 'Welcome! Add your first email account to get started. ChappyMail connects with an ', h('strong', {}, 'app password'), ' — a separate password your email provider makes just for apps, so your real password is never stored here.') : null,
     h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Email accounts'), acctList),
+    quick,
     form,
     pform));
 }

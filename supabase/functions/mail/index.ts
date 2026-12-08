@@ -44,6 +44,9 @@ const OPEN = Symbol("("), CLOSE = Symbol(")");
 type Tok = string | null | typeof OPEN | typeof CLOSE;
 type Node = string | null | Node[];
 
+// SASL XOAUTH2 (Gmail, Outlook): user + OAuth access token.
+const xoauth = (user: string, token: string) => btoa("user=" + user + "\x01auth=Bearer " + token + "\x01\x01");
+
 function quote(v: string): string | Uint8Array {
   if (/^[\x20-\x7e]*$/.test(v)) return '"' + v.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
   return utf8.encode(v); // sent as a literal
@@ -59,14 +62,17 @@ class Imap {
   folders: Folder[] | null = null;
   get gmail() { return this.caps.has("X-GM-EXT-1"); }
 
-  static async open(host: string, port: number, user: string, pass: string): Promise<Imap> {
+  static async open(host: string, port: number, user: string, pass: string, oauth = false): Promise<Imap> {
     if (port !== 993) throw new ImapErr("Reading mail needs the encrypted IMAP port 993", true);
     const m = new Imap();
     try {
       m.conn = await withTimeout(Deno.connectTls({ hostname: host, port }), 15000, "Couldn't reach " + host);
       const greet = await m.readLine();
       if (!/^\* (OK|PREAUTH)/i.test(greet)) throw new ImapErr("Server said: " + greet, true);
-      try { await m.run("LOGIN", quote(user), quote(pass)); }
+      try {
+        if (oauth) await m.run("AUTHENTICATE", "XOAUTH2", xoauth(user, pass));
+        else await m.run("LOGIN", quote(user), quote(pass));
+      }
       catch (e) { throw new ImapErr("Login failed: " + (e as Error).message, true); }
       for (const u of await m.run("CAPABILITY"))
         if (eq(u[1], "CAPABILITY")) for (const c of u.slice(2)) if (typeof c === "string") m.caps.add(c.toUpperCase());
@@ -177,7 +183,8 @@ class Imap {
         const msg = rest.replace(/^(NO|BAD)\s*(\[[^\]]*\]\s*)?/i, "");
         throw new ImapErr(msg || rest);
       }
-      if (first.startsWith("+")) continue;
+      // Only a failed AUTHENTICATE asks for more here; an empty line ends it so the server can say NO.
+      if (first.startsWith("+")) { await writeAll(this.conn, s2b("\r\n")); continue; }
       const u = Imap.build(segs);
       if (eq(u[1], "BYE")) throw new ImapErr("Mail server closed the connection", true);
       untagged.push(u);
@@ -534,7 +541,7 @@ function buildMessage(from: Addr, to: Addr[], cc: Addr[], subject: string, text:
 }
 
 // ---------------------------------------------------------------- SMTP
-async function smtpSession(host: string, port: number, user: string, pass: string, fn?: (cmd: (c: string, code: number) => Promise<string>, raw: (s: string) => Promise<void>, expect: (code: number) => Promise<string>) => Promise<void>) {
+async function smtpSession(host: string, port: number, user: string, pass: string, fn?: (cmd: (c: string, code: number) => Promise<string>, raw: (s: string) => Promise<void>, expect: (code: number) => Promise<string>) => Promise<void>, oauth = false) {
   if (port !== 465) throw new HttpErr(400, host + " only accepts mail on port 587, which ChappyMail's server isn't allowed to use. Send this one from the provider's own app.");
   const conn = await withTimeout(Deno.connectTls({ hostname: host, port }), 15000, "Couldn't reach " + host);
   let buf = "";
@@ -559,7 +566,7 @@ async function smtpSession(host: string, port: number, user: string, pass: strin
   try {
     await expect(220);
     await cmd("EHLO chappymail", 250);
-    try { await cmd("AUTH PLAIN " + btoa(u8str("\0" + user + "\0" + pass)), 235); }
+    try { await cmd(oauth ? "AUTH XOAUTH2 " + xoauth(user, pass) : "AUTH PLAIN " + btoa(u8str("\0" + user + "\0" + pass)), 235); }
     catch (e) { throw new HttpErr(400, "Sending login failed: " + (e as Error).message); }
     if (fn) await fn(cmd, raw, expect);
     try { await cmd("QUIT", 221); } catch { /* ignore */ }
@@ -567,6 +574,8 @@ async function smtpSession(host: string, port: number, user: string, pass: strin
 }
 
 async function smtpSend(a: FullAcct, rcpts: string[], msg: string) {
+  if (a.authErr) throw new Error(a.authErr);
+  if (a.auth === "microsoft") return graphSend(a, rcpts, msg);
   await smtpSession(a.smtp_host, a.smtp_port, a.username, a.password, async (cmd, raw, expect) => {
     await cmd("MAIL FROM:<" + a.email + ">", 250);
     for (const r of rcpts) await cmd("RCPT TO:<" + r + ">", 250);
@@ -574,14 +583,106 @@ async function smtpSend(a: FullAcct, rcpts: string[], msg: string) {
     const body = msg.replace(/\r\n$/, "").split("\r\n").map((l) => (l.startsWith(".") ? "." + l : l)).join("\r\n");
     await raw(body + "\r\n.\r\n");
     await expect(250);
+  }, a.auth !== "password");
+}
+
+// Outlook's SMTP port is blocked here, so signed-in Microsoft accounts send through Microsoft Graph (HTTPS).
+async function graphSend(a: FullAcct, rcpts: string[], msg: string) {
+  const head = msg.split("\r\n\r\n")[0].toLowerCase();
+  const bcc = rcpts.filter((r) => !head.includes(r.toLowerCase()));
+  if (bcc.length) msg = "Bcc: " + bcc.join(", ") + "\r\n" + msg;
+  const token = await a.token!(OAUTH.microsoft.sendScope);
+  const r = await fetch("https://graph.microsoft.com/v1.0/me/sendMail", {
+    method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "text/plain" }, body: btoa(msg),
   });
+  if (!r.ok) { let m = r.statusText; try { m = (await r.json()).error.message; } catch { /* not json */ } throw new Error("Microsoft said: " + m); }
+}
+
+// ---------------------------------------------------------------- Google / Microsoft sign-in (OAuth)
+// The app's client ids and secrets are function secrets: GOOGLE_CLIENT_ID/_SECRET, MS_CLIENT_ID/_SECRET.
+const REDIRECT = "https://mail.chappy.fish/";
+type Provider = "google" | "microsoft";
+const OAUTH = {
+  google: {
+    name: "Google", authUrl: "https://accounts.google.com/o/oauth2/v2/auth", tokenUrl: "https://oauth2.googleapis.com/token",
+    env: "GOOGLE", scope: "openid email profile https://mail.google.com/", readScope: "https://mail.google.com/", sendScope: "https://mail.google.com/",
+    extra: { access_type: "offline", prompt: "consent select_account" } as Record<string, string>,
+    imap: "imap.gmail.com", smtp: "smtp.gmail.com", smtpPort: 465,
+  },
+  microsoft: {
+    name: "Microsoft", authUrl: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize", tokenUrl: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+    env: "MS", scope: "offline_access openid email profile https://outlook.office.com/IMAP.AccessAsUser.All https://graph.microsoft.com/Mail.Send",
+    readScope: "offline_access https://outlook.office.com/IMAP.AccessAsUser.All", sendScope: "offline_access https://graph.microsoft.com/Mail.Send",
+    extra: { prompt: "select_account" } as Record<string, string>,
+    imap: "outlook.office365.com", smtp: "graph.microsoft.com", smtpPort: 443,
+  },
+};
+const oauthReady = (p: Provider) => !!(OAUTH[p] && Deno.env.get(OAUTH[p].env + "_CLIENT_ID") && Deno.env.get(OAUTH[p].env + "_CLIENT_SECRET"));
+const b64url = (b: Uint8Array) => btoa(b2s(b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+async function sign(data: string): Promise<string> {
+  const k = await crypto.subtle.importKey("raw", utf8.encode(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b64url(new Uint8Array(await crypto.subtle.sign("HMAC", k, utf8.encode(data))));
+}
+const pkce = (nonce: string) => sign("pkce|" + nonce);
+
+async function tokenCall(p: Provider, params: Record<string, string>): Promise<any> {
+  const c = OAUTH[p];
+  const r = await fetch(c.tokenUrl, {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: Deno.env.get(c.env + "_CLIENT_ID")!, client_secret: Deno.env.get(c.env + "_CLIENT_SECRET")!, ...params }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new HttpErr(400, c.name + " said: " + (j.error_description || j.error || r.statusText));
+  return j;
+}
+
+async function oauthStart(uid: string, p: Provider, burner: boolean) {
+  if (!oauthReady(p)) throw new HttpErr(400, "Sign-in with that provider isn't set up yet");
+  const nonce = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  const payload = b64url(utf8.encode(JSON.stringify({ u: uid, p, b: burner, n: nonce, e: Date.now() + 15 * 60_000 })));
+  const state = payload + "." + await sign("state|" + payload);
+  const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", utf8.encode(await pkce(nonce)))));
+  const c = OAUTH[p];
+  const q = new URLSearchParams({ client_id: Deno.env.get(c.env + "_CLIENT_ID")!, redirect_uri: REDIRECT, response_type: "code", scope: c.scope,
+    state, code_challenge: challenge, code_challenge_method: "S256", ...c.extra });
+  return { url: c.authUrl + "?" + q };
+}
+
+async function oauthFinish(admin: SupabaseClient, uid: string, accts: Omit<FullAcct, "password">[], code: string, state: string) {
+  const bad = () => new HttpErr(400, "That sign-in link isn't valid. Try again.");
+  const [payload, sig] = state.split(".");
+  if (!payload || !sig || sig !== await sign("state|" + payload)) throw bad();
+  let s: any;
+  try { s = JSON.parse(strictUtf8.decode(s2b(atob(payload.replace(/-/g, "+").replace(/_/g, "/"))))); } catch { throw bad(); }
+  if (s.u !== uid) throw new HttpErr(403, "That sign-in was started by a different login");
+  if (Date.now() > s.e) throw new HttpErr(400, "That sign-in took too long. Try again.");
+  const p = s.p as Provider, c = OAUTH[p];
+  if (!c) throw bad();
+  const t = await tokenCall(p, { grant_type: "authorization_code", code, redirect_uri: REDIRECT, code_verifier: await pkce(s.n),
+    ...(p === "microsoft" ? { scope: c.readScope + " openid email profile" } : {}) });
+  if (!t.refresh_token) throw new HttpErr(400, c.name + " didn't give ChappyMail lasting access. Try again.");
+  const id = claimsOf(t.id_token || "");
+  const email = String(id.email || id.preferred_username || "").trim().toLowerCase();
+  if (!ADDR_OK.test(email)) throw new HttpErr(400, c.name + " didn't say which email address this is");
+  try { (await Imap.open(c.imap, 993, email, t.access_token, true)).close(); }
+  catch (e) { throw new HttpErr(400, "Signed in, but reading mail failed: " + (e as Error).message); }
+  const old = accts.find((x) => x.email.toLowerCase() === email);
+  if (!old && accts.length >= 20) throw new HttpErr(400, "That's a lot of accounts. Remove one first.");
+  const { data: sid, error: se } = await admin.rpc("mail_set_secret", { p_id: old?.secret_id ?? null, p_value: t.refresh_token });
+  if (se) throw se;
+  const row = { user_id: uid, email, name: old?.name || String(id.name || "").slice(0, 80), imap_host: c.imap, imap_port: 993, smtp_host: c.smtp, smtp_port: c.smtpPort,
+    username: email, secret_id: sid, auth: p, burner: old ? old.burner : s.b === true,
+    color: old?.color ?? (COLORS.find((x) => !accts.some((y) => y.color === x)) ?? COLORS[accts.length % COLORS.length]) };
+  const res = old ? await admin.from("mail_accounts").update(row).eq("id", old.id).eq("user_id", uid) : await admin.from("mail_accounts").insert(row);
+  if (res.error) throw res.error;
+  return { ok: true, email };
 }
 
 // ---------------------------------------------------------------- accounts
-interface FullAcct { id: string; burner: boolean; email: string; name: string; imap_host: string; imap_port: number; smtp_host: string; smtp_port: number; username: string; secret_id: string; color: string; password: string }
+interface FullAcct { id: string; burner: boolean; auth: string; authErr?: string; token?: (scope: string) => Promise<string>; email: string; name: string; imap_host: string; imap_port: number; smtp_host: string; smtp_port: number; username: string; secret_id: string; color: string; password: string }
 
 async function loadAccounts(admin: SupabaseClient, uid: string): Promise<Omit<FullAcct, "password">[]> {
-  const { data, error } = await admin.from("mail_accounts").select("id,email,name,imap_host,imap_port,smtp_host,smtp_port,username,secret_id,color,burner").eq("user_id", uid).order("created_at");
+  const { data, error } = await admin.from("mail_accounts").select("id,email,name,imap_host,imap_port,smtp_host,smtp_port,username,secret_id,color,burner,auth").eq("user_id", uid).order("created_at");
   if (error) throw error;
   return data ?? [];
 }
@@ -589,11 +690,25 @@ async function loadAccounts(admin: SupabaseClient, uid: string): Promise<Omit<Fu
 async function withSecret(admin: SupabaseClient, a: Omit<FullAcct, "password">): Promise<FullAcct> {
   const { data, error } = await admin.rpc("mail_get_secret", { p_id: a.secret_id });
   if (error) throw error;
-  return { ...a, password: data as string };
+  if (a.auth !== "google" && a.auth !== "microsoft") return { ...a, password: data as string };
+  // Signed-in accounts: the vault holds a refresh token; trade it for a short-lived access token.
+  const p = a.auth as Provider;
+  let refresh = data as string;
+  const token = async (scope: string) => {
+    const t = await tokenCall(p, { grant_type: "refresh_token", refresh_token: refresh, scope });
+    if (t.refresh_token && t.refresh_token !== refresh) {
+      refresh = t.refresh_token;
+      await admin.rpc("mail_set_secret", { p_id: a.secret_id, p_value: refresh });
+    }
+    return t.access_token as string;
+  };
+  try { return { ...a, token, password: await token(OAUTH[p].readScope) }; }
+  catch (e) { return { ...a, token, password: "", authErr: OAUTH[p].name + " sign-in for " + a.email + " stopped working. Sign in again in Settings. (" + (e as Error).message + ")" }; }
 }
 
 async function useImap<T>(a: FullAcct, f: (m: Imap) => Promise<T>): Promise<T> {
-  const m = await Imap.open(a.imap_host, a.imap_port, a.username, a.password);
+  if (a.authErr) throw new ImapErr(a.authErr, true);
+  const m = await Imap.open(a.imap_host, a.imap_port, a.username, a.password, a.auth !== "password");
   try { return await f(m); }
   finally { m.run("LOGOUT").catch(() => {}).finally(() => m.close()); }
 }
@@ -743,6 +858,15 @@ async function route(b: any, uid: string, admin: SupabaseClient): Promise<unknow
     case "accounts":
       return accts.map(({ secret_id: _s, ...a }) => ({ ...a, user: a.username, imapHost: a.imap_host, imapPort: a.imap_port, smtpHost: a.smtp_host, smtpPort: a.smtp_port }));
 
+    case "oauth/providers":
+      return (["google", "microsoft"] as Provider[]).filter(oauthReady);
+
+    case "oauth/start":
+      return oauthStart(uid, str("provider") as Provider, b.burner === true);
+
+    case "oauth/finish":
+      return oauthFinish(admin, uid, accts, str("code"), str("state"));
+
     case "accounts/save": {
       const email = str("email").trim(), pass = str("password").replace(/\s/g, "");
       const imapHost = str("imapHost").trim(), smtpHost = str("smtpHost").trim();
@@ -762,7 +886,7 @@ async function route(b: any, uid: string, admin: SupabaseClient): Promise<unknow
       const old = accts.find((x) => x.id === str("id"));
       const { data: sid, error: se } = await admin.rpc("mail_set_secret", { p_id: old?.secret_id ?? null, p_value: pass });
       if (se) throw se;
-      const row = { user_id: uid, email, name: str("name").trim().slice(0, 80), imap_host: imapHost, imap_port: imapPort, smtp_host: smtpHost, smtp_port: smtpPort, username: user, secret_id: sid, burner: b.burner === true || b.burner === "true",
+      const row = { user_id: uid, email, name: str("name").trim().slice(0, 80), imap_host: imapHost, imap_port: imapPort, smtp_host: smtpHost, smtp_port: smtpPort, username: user, secret_id: sid, auth: "password", burner: b.burner === true || b.burner === "true",
         color: old?.color ?? (COLORS.find((c) => !accts.some((x) => x.color === c)) ?? COLORS[accts.length % COLORS.length]) };
       const res = old ? await admin.from("mail_accounts").update(row).eq("id", old.id).eq("user_id", uid) : await admin.from("mail_accounts").insert(row);
       if (res.error) throw res.error;
@@ -865,7 +989,7 @@ async function route(b: any, uid: string, admin: SupabaseClient): Promise<unknow
       const msg = buildMessage({ name: a.name, email: a.email }, to, cc, str("subject"), str("text"), str("inReplyTo"), str("references"));
       try { await smtpSend(a, [...new Set([...to, ...cc, ...bcc].map((x) => x.email))], msg); }
       catch (e) { throw new HttpErr(502, "Couldn't send: " + (e as Error).message); }
-      const autoSaves = /gmail|office365|outlook/i.test(a.smtp_host);
+      const autoSaves = /gmail|office365|outlook|graph\.microsoft/i.test(a.smtp_host);
       const replyUid = +str("replyUid");
       if (!autoSaves || replyUid) {
         await useImap(a, async (m) => {

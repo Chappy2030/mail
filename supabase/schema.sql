@@ -19,6 +19,8 @@ create table if not exists public.mail_accounts (
 );
 -- Burner accounts: addresses only used for sign-ups, shown in their own tab.
 alter table public.mail_accounts add column if not exists burner boolean not null default false;
+-- How it logs in: 'password' (app password in Vault) or 'google' / 'microsoft' (OAuth refresh token in Vault).
+alter table public.mail_accounts add column if not exists auth text not null default 'password' check (auth in ('password', 'google', 'microsoft'));
 create index if not exists mail_accounts_user on public.mail_accounts (user_id);
 alter table public.mail_accounts enable row level security;
 alter table public.mail_accounts force row level security;
