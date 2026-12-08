@@ -742,7 +742,7 @@ function showSettings(firstTime) {
     h('span', { class: 'dot', style: 'background:' + a.color }),
     h('div', { class: 'grow' }, h('div', {}, h('strong', {}, a.email), a.name ? h('span', { class: 'muted' }, ' · ' + a.name) : null),
       h('div', { class: 'muted small' }, OAUTH_NAMES[a.auth] ? 'Signed in with ' + OAUTH_NAMES[a.auth] : a.imapHost + ' · ' + a.smtpHost)),
-    h('label', { class: 'burner-toggle', title: 'Burner accounts get their own tab and stay out of your main inbox' },
+    h('label', { class: 'burner-toggle', title: 'Bulk email accounts get their own Burners tab and stay out of your main inbox' },
       h('input', { type: 'checkbox', checked: !!a.burner, onchange: (e) => setBurner(a, e.target) }), '🔥 Burner'),
     OAUTH_NAMES[a.auth] ? h('button', { onclick: (e) => oauthGo(a.auth, a.burner, e.target), title: 'Use this if the account stops loading' }, 'Sign in again')
       : h('button', { onclick: () => fillForm(a) }, 'Edit'),
@@ -777,7 +777,7 @@ function showSettings(firstTime) {
     help,
     h('label', {}, 'App password', inp('password', { type: 'password', autocomplete: 'new-password', required: true })),
     h('label', { class: 'burner-toggle', style: 'margin-top:12px' }, burnerI,
-      '🔥 Burner account — one I only use for signing up to things. Its mail goes in the Burners tab, not my main inbox.'),
+      '🔥 Burner account — a bulk email account. Its mail goes in the Burners tab, not my main inbox.'),
     h('details', { id: 'adv' }, h('summary', {}, 'Server settings'),
       h('div', { class: 'grid2' },
         h('label', {}, 'Incoming (IMAP) server', inp('imapHost')), h('label', {}, 'IMAP port', inp('imapPort', { inputmode: 'numeric', value: '993' })),
