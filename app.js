@@ -247,11 +247,26 @@ const provOf = (acctId) => group(acctById(acctId));
 const usedProviders = () => [...PROVIDERS, OTHER, BURNER].filter((p) => S.accounts.some((a) => group(a).id === p.id));
 const isBurner = (acctId) => !!(acctById(acctId) || {}).burner;
 // Messages shown after the tab filter. "All" leaves burner mail out so it doesn't clutter the main inbox.
+// Mail from a real person goes first: the sender uses a personal mail service (Gmail, Outlook, iCloud...) or the same
+// domain as one of your own accounts (a school or work address), and isn't a no-reply / notification address.
+// Within each group the newest mail stays first.
+const AUTOMATED = /^(no-?reply|do-?not-?reply|donotreply|notifications?|notify|alerts?|news(letter)?|info|support|hello|team|mailer|marketing|updates?|billing|orders?|receipts?|service|admin|accounts?|security|bounce)([+._-]|$)/i;
+const isPerson = (m) => {
+  const e = String((m.from && m.from.email) || '').toLowerCase(), [local, dom] = e.split('@');
+  if (!dom || AUTOMATED.test(local)) return false;
+  return logoSite(e) === null || S.accounts.some((a) => String(a.email).toLowerCase().split('@')[1] === dom);
+};
+const peopleFirst = (list) => {
+  if (S.view.folder === '@sent' || /sent/i.test(S.view.folder || '')) return list;
+  const p = [], rest = [];
+  for (const m of list) (isPerson(m) ? p : rest).push(m);
+  return p.length && rest.length ? p.concat(rest) : list;
+};
 const visible = () => {
-  if (S.view.acct !== 'all') return S.items;
+  if (S.view.acct !== 'all') return peopleFirst(S.items);
   const tab = S.prov || 'all';
-  if (tab === 'all') return S.accounts.every((a) => a.burner) ? S.items : S.items.filter((m) => !isBurner(m.acct));
-  return S.items.filter((m) => provOf(m.acct).id === tab);
+  if (tab === 'all') return peopleFirst(S.accounts.every((a) => a.burner) ? S.items : S.items.filter((m) => !isBurner(m.acct)));
+  return peopleFirst(S.items.filter((m) => provOf(m.acct).id === tab));
 };
 
 function navItem(icon, label, on, click, dotColor) {
