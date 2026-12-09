@@ -622,7 +622,11 @@ async function openMessage(item) {
 const PERSONAL = new Set(('gmail.com googlemail.com outlook.com hotmail.com live.com msn.com yahoo.com ymail.com rocketmail.com aol.com icloud.com me.com mac.com ' +
   'proton.me protonmail.com pm.me gmx.com gmx.net gmx.de mail.com zoho.com yandex.com yandex.ru hey.com fastmail.com tutanota.com tuta.io qq.com 163.com ' +
   'web.de comcast.net verizon.net att.net sbcglobal.net cox.net charter.net chappy.fish').split(' '));
-const LOGO = new Map(); // site -> 'ok' | 'none'
+// site -> { u: data URL, fill: true when the logo is a full square } | 0 (no usable logo). Kept on this device.
+const LOGO = new Map(Object.entries(JSON.parse(localStorage.getItem('chm-logos2') || '{}')));
+const saveLogos = () => { try { localStorage.setItem('chm-logos2', JSON.stringify(Object.fromEntries(LOGO))); } catch { /* full */ } };
+const logoWait = new Map(); // site -> avatar elements waiting for it
+let logoTimer = 0;
 function logoSite(email) {
   const d = String(email || '').toLowerCase().split('@')[1];
   if (!d || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)) return null;
@@ -632,26 +636,64 @@ function logoSite(email) {
   const site = p.slice(-n).join('.');
   return PERSONAL.has(site) || PERSONAL.has(d) ? null : site;
 }
+// Square logos (solid all the way to the corners) fill the circle; round or text logos keep a white margin.
+function logoShape(url) {
+  return new Promise((res) => {
+    const img = new Image();
+    img.onload = () => {
+      const w = img.naturalWidth, hgt = img.naturalHeight;
+      if (w < 32) return res(null);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = hgt;
+      const x = c.getContext('2d');
+      x.drawImage(img, 0, 0);
+      const px = x.getImageData(0, 0, w, hgt).data;
+      const alpha = (i, j) => px[(j * w + i) * 4 + 3];
+      const k = Math.max(1, Math.round(w * 0.06)); // just inside each corner
+      const corners = [alpha(k, k), alpha(w - 1 - k, k), alpha(k, hgt - 1 - k), alpha(w - 1 - k, hgt - 1 - k)];
+      res({ u: url, fill: corners.every((v) => v > 200) });
+    };
+    img.onerror = () => res(null);
+    img.src = url;
+  });
+}
+async function fetchLogos() {
+  logoTimer = 0;
+  const sites = [...logoWait.keys()].filter((s) => !LOGO.has(s)).slice(0, 40);
+  if (!sites.length) return;
+  let got = {};
+  try { got = await api('logos', { sites }); } catch { return; }
+  for (const s of sites) {
+    const shape = got[s] ? await logoShape(got[s]) : null;
+    LOGO.set(s, shape || 0);
+    for (const el of logoWait.get(s) || []) if (el.dataset.site === s) showLogo(el, shape);
+    logoWait.delete(s);
+  }
+  saveLogos();
+}
+function showLogo(el, L) {
+  if (!L) return;
+  const img = new Image();
+  img.alt = '';
+  img.src = L.u;
+  el.replaceChildren(img);
+  el.classList.add('logo');
+  el.classList.toggle('logo-fill', !!L.fill);
+  el.style.background = '#fff';
+}
 function paintAvatar(el, a) {
   const hh = hue(a && a.email);
   el.textContent = initials(a);
   el.style.background = 'hsl(' + hh + ' 62% 86%)';
   el.style.color = 'hsl(' + hh + ' 55% 28%)';
-  el.classList.remove('logo');
+  el.classList.remove('logo', 'logo-fill');
   const site = logoSite(a && a.email);
-  if (!site || LOGO.get(site) === 'none') return el;
-  const img = new Image();
-  img.alt = '';
-  img.referrerPolicy = 'no-referrer';
-  const show = () => { el.replaceChildren(img); el.classList.add('logo'); el.style.background = '#fff'; };
-  img.onload = () => {
-    if (img.naturalWidth < 32) { LOGO.set(site, 'none'); return; }
-    LOGO.set(site, 'ok');
-    show();
-  };
-  img.onerror = () => LOGO.set(site, 'none');
-  img.src = 'https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(site);
-  if (LOGO.get(site) === 'ok' && img.complete && img.naturalWidth) show();
+  el.dataset.site = site || '';
+  if (!site) return el;
+  if (LOGO.has(site)) { showLogo(el, LOGO.get(site)); return el; }
+  if (!logoWait.has(site)) logoWait.set(site, new Set());
+  logoWait.get(site).add(el);
+  if (!logoTimer) logoTimer = setTimeout(fetchLogos, 60);
   return el;
 }
 const avatarEl = (a, cls) => paintAvatar(h('div', { class: cls, 'aria-hidden': 'true' }), a);
