@@ -435,3 +435,23 @@ body.selecting .list-head #selAll { display: grid; }
 .acct-tag { max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
 
 @media (prefers-color-scheme: dark) { #rFrame { background: var(--panel); } }
+
+/* ---------- swipe actions (phone) ---------- */
+.row-wrap { position: relative; overflow: hidden; }
+.row-wrap > .row:not(.flagged):not(.picked):not(.on) { background: var(--panel); }
+.row-wrap > .row { position: relative; z-index: 1; will-change: transform; }
+.swipe-under { display: none; position: absolute; inset: 0; align-items: center; justify-content: space-between; padding: 0 22px; color: #fff; font-weight: 600; }
+.swipe-under .su { display: none; align-items: center; gap: 8px; }
+.swipe-under.right { display: flex; background: var(--brand); }
+.swipe-under.right .su-r { display: flex; }
+.swipe-under.left { display: flex; background: var(--danger); }
+.swipe-under.left .su-l { display: flex; }
+.swipe-under.go { filter: brightness(1.12); }
+
+/* toast with an Undo button */
+.toast.has-act { pointer-events: auto; display: flex; align-items: center; gap: 16px; padding-right: 8px; }
+.toast-act { background: transparent; border: none; color: #8ec5ff; font-weight: 700; padding: 4px 10px; }
+.toast-act:hover { background: rgba(255,255,255,.12); }
+@media (max-width: 820px) { .toast { bottom: calc(88px + env(safe-area-inset-bottom)); } body.selecting .toast { bottom: calc(88px + env(safe-area-inset-bottom)); } }
+.row-wrap > .row:not(.flagged):not(.picked):not(.on):hover { background: var(--hover); }
+@media (hover: none) { .row-wrap > .row:not(.flagged):not(.picked):not(.on):hover { background: var(--panel); } }

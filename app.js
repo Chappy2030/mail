@@ -88,12 +88,14 @@ async function api(path, body) {
 }
 
 let toastTimer;
-function toast(msg, bad) {
+// act = { label, fn, ms }: adds a button (like "Undo") that stays for ms milliseconds.
+function toast(msg, bad, act) {
   const t = $('#toast');
-  t.textContent = msg;
-  t.className = 'toast show' + (bad ? ' bad' : '');
+  t.replaceChildren(msg);
+  if (act) t.append(h('button', { class: 'toast-act', onclick: () => { clearTimeout(toastTimer); t.className = 'toast'; act.fn(); } }, act.label));
+  t.className = 'toast show' + (bad ? ' bad' : '') + (act ? ' has-act' : '');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.className = 'toast'), bad ? 6000 : 3000);
+  toastTimer = setTimeout(() => (t.className = 'toast'), act ? act.ms || 6000 : bad ? 6000 : 3000);
 }
 const fail = (e) => toast(e.message || String(e), true);
 
@@ -210,6 +212,8 @@ async function start() {
   renderNav();
   if (oauthErr || !S.accounts.length) { showSettings(!S.accounts.length); if (oauthErr) toast(oauthErr, true); }
   else openView({ acct: 'all', folder: '@inbox', title: 'All inboxes' });
+  if (S.accounts.length) startPolling();
+  if (new URLSearchParams(location.search).has('compose')) { history.replaceState(null, '', location.pathname); compose(null, null); }
 }
 
 // Sends the browser to Google/Microsoft; they send it back to start() above.
@@ -467,8 +471,8 @@ function renderList() {
     const qa = (icon, title, action) => h('button', { class: 'qa-btn', title, 'aria-label': title, onclick: (e) => { e.stopPropagation(); act_([m], action()); } }, ic(icon, 16));
     return h('div', { class: 'row' + (m.seen ? '' : ' unread') + (m.flagged ? ' flagged' : '') + (S.selected.has(k) ? ' picked' : '') + (S.current && key(S.current) === k ? ' on' : ''),
       role: 'listitem', 'data-k': k, ...hoverPrefetch(m),
-      onclick: () => { if (S.selected.size) toggle(); else openMessage(m); } },
-      h('div', { class: 'pick', onclick: (e) => { e.stopPropagation(); toggle(); } }, avatarEl(person, 'av'), cb),
+      onclick: () => { if (swipeBlock) return; if (S.selected.size) toggle(); else openMessage(m); } },
+      h('div', { class: 'pick', onclick: (e) => { e.stopPropagation(); if (!swipeBlock) toggle(); } }, avatarEl(person, 'av'), cb),
       h('div', { class: 'body' },
         h('div', { class: 'l1' },
           h('span', { class: 'from' }, fromName),
@@ -483,8 +487,55 @@ function renderList() {
           m.flagged ? h('span', { class: 'mark flag' }, ic('flag', 14)) : null,
           h('span', { class: 'date' }, fmtDate(m.date)))));
   });
-  if (S.more) rows.push(h('button', { class: 'more', onclick: (e) => { e.target.disabled = true; S.page++; load(true); } }, 'Load more'));
-  list.replaceChildren(...rows);
+  const out = rows.map((r, i) => swipeWrap(r, items[i]));
+  if (S.more) out.push(h('button', { class: 'more', onclick: (e) => { e.target.disabled = true; S.page++; load(true); } }, 'Load more'));
+  list.replaceChildren(...out);
+}
+
+// Phone: drag a row left to delete, right to archive (or move to inbox from Archive, Junk and Deleted), like the Outlook app.
+let swipeBlock = false;
+function swipeWrap(row, m) {
+  const sp = ((S.view.acct === 'all' ? S.view.folder : ((S.folders[m.acct] || []).find((x) => x.raw === m.folder) || {}).special) || '').replace('@', '');
+  const rightAct = ['archive', 'junk', 'trash'].includes(sp) ? 'inbox' : 'archive';
+  const under = h('div', { class: 'swipe-under' },
+    h('span', { class: 'su su-r' }, ic(rightAct === 'archive' ? 'archive' : 'inbox', 22), rightAct === 'archive' ? 'Archive' : 'Move to inbox'),
+    h('span', { class: 'su su-l' }, 'Delete', ic('trash', 22)));
+  let x0 = 0, y0 = 0, dx = 0, active = false, locked = false, pid = 0;
+  row.style.touchAction = 'pan-y';
+  row.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || S.selected.size || !narrow()) return;
+    x0 = e.clientX; y0 = e.clientY; dx = 0; active = true; locked = false; pid = e.pointerId;
+  });
+  row.addEventListener('pointermove', (e) => {
+    if (!active || e.pointerId !== pid) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!locked) {
+      if (Math.abs(my) > 12) { active = false; return; }
+      if (Math.abs(mx) < 12 || Math.abs(mx) < Math.abs(my) * 1.5) return;
+      locked = true;
+      try { row.setPointerCapture(pid); } catch (_) { /* fine */ }
+      row.style.transition = 'none';
+    }
+    dx = mx;
+    row.style.transform = 'translateX(' + dx + 'px)';
+    under.className = 'swipe-under ' + (dx > 0 ? 'right' : 'left') + (Math.abs(dx) > row.offsetWidth * 0.32 ? ' go' : '');
+  });
+  const end = () => {
+    if (!active) return;
+    active = false;
+    if (!locked) return;
+    swipeBlock = true;
+    setTimeout(() => (swipeBlock = false), 80);
+    const W = row.offsetWidth;
+    row.style.transition = 'transform .18s';
+    if (Math.abs(dx) > W * 0.32) {
+      row.style.transform = 'translateX(' + (dx > 0 ? W : -W) + 'px)';
+      setTimeout(() => act_([m], dx > 0 ? rightAct : 'delete'), 170);
+    } else { row.style.transform = ''; under.className = 'swipe-under'; }
+  };
+  row.addEventListener('pointerup', end);
+  row.addEventListener('pointercancel', end);
+  return h('div', { class: 'row-wrap' }, under, row);
 }
 
 function renderBulk() {
@@ -560,6 +611,9 @@ async function act_(items, action) {
   const removes = ['archive', 'delete', 'spam', 'inbox'].includes(action);
   const keys = new Set(items.map(key));
   const before = S.items;
+  // Deleting, archiving and marking junk wait a few seconds before they really happen, so Undo is instant and safe.
+  const undoable = removes && !(action === 'delete' && items.some(inTrash));
+  if (undoable) commitPendingAct();
   if (removes) {
     S.items = S.items.filter((m) => !keys.has(key(m)));
     if (S.current && keys.has(key(S.current))) closeReader();
@@ -572,16 +626,39 @@ async function act_(items, action) {
     }
   }
   renderList();
-  try {
-    await api('action', { action, items: items.map((m) => ({ acct: m.acct, folder: m.folder, uid: m.uid })) });
-    const words = { archive: 'Archived', delete: 'Deleted', spam: 'Marked as spam', inbox: 'Moved to inbox', read: 'Marked read', unread: 'Marked unread', star: 'Starred', unstar: 'Unstarred' };
-    toast(words[action] + (items.length > 1 ? ' (' + items.length + ')' : ''));
-  } catch (e) {
-    S.items = before;
+  const words = { archive: 'Archived', delete: 'Deleted', spam: 'Marked as spam', inbox: 'Moved to inbox', read: 'Marked read', unread: 'Marked unread', star: 'Starred', unstar: 'Unstarred' };
+  const label = words[action] + (items.length > 1 ? ' (' + items.length + ')' : '');
+  const sig = S.view.acct + '|' + S.view.folder;
+  const putBack = () => {
+    if (S.view.acct + '|' + S.view.folder !== sig) return; // you've moved on; it will show up next time the folder loads
+    const have = new Set(S.items.map(key));
+    S.items = S.items.concat(items.filter((m) => !have.has(key(m)))).sort((a, b) => new Date(b.date) - new Date(a.date));
     renderList();
-    fail(e);
+  };
+  const run = async () => {
+    try { await api('action', { action, items: items.map((m) => ({ acct: m.acct, folder: m.folder, uid: m.uid })) }); }
+    catch (e) {
+      if (removes) putBack(); else { S.items = before; renderList(); }
+      fail(e);
+    }
+  };
+  if (undoable) {
+    const p = { run, timer: 0 };
+    p.timer = setTimeout(() => { if (pendingAct === p) pendingAct = null; run(); }, 6000);
+    pendingAct = p;
+    toast(label, false, { label: 'Undo', ms: 6000, fn: () => { clearTimeout(p.timer); if (pendingAct === p) pendingAct = null; putBack(); } });
+    return;
   }
+  await run();
+  toast(label);
 }
+let pendingAct = null;
+function commitPendingAct() { const p = pendingAct; if (!p) return; pendingAct = null; clearTimeout(p.timer); p.run(); }
+// Leaving the page: make sure a waiting delete/archive and a waiting send go through.
+const flushPending = () => { commitPendingAct(); if (pendingSend) pendingSend.commit(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushPending(); });
+addEventListener('pagehide', flushPending);
+let pendingSend = null;
 
 // ---------- reading ----------
 function closeReader() {
@@ -861,6 +938,7 @@ function htmlToText(html) {
 const fmtAddr = (a) => (a.name ? '"' + a.name.replace(/"/g, '') + '" <' + a.email + '>' : a.email);
 
 function compose(kind, m) {
+  if (pendingSend) pendingSend.commit();
   if (!S.accounts.length) { toast('Add an email account first (Settings).', true); return; }
   let acct = (m && m.acct) || (S.view.acct !== 'all' ? S.view.acct : S.accounts[0].id);
   let to = '', cc = '', subject = '', body = '', inReplyTo = '', refs = '';
@@ -921,20 +999,33 @@ function compose(kind, m) {
     if (bodyI.value.trim() && bodyI.value !== body && !confirm('Throw away this email?')) return;
     modal.hidden = true; modal.replaceChildren();
   }
-  async function send() {
+  // Send waits 5 seconds with an Undo button. The window is just hidden meanwhile, so Undo (or an error) brings it back as it was.
+  let waiting = null;
+  function send() {
+    if (waiting) return;
     err.textContent = '';
-    sendBtn.disabled = true;
-    sendBtn.textContent = 'Sending…';
-    try {
-      await api('send', { acct: from.value, to: toI.value, cc: ccI.value, bcc: bccI.value, subject: subjI.value, text: bodyI.value,
-        inReplyTo, references: refs, replyUid: m && kind !== 'forward' ? m.uid : '', replyFolder: m ? m.folder : '' });
-      modal.hidden = true; modal.replaceChildren();
-      toast('Sent ✓');
-    } catch (e) {
-      err.textContent = e.message;
-      sendBtn.disabled = false;
-      sendBtn.textContent = 'Send';
-    }
+    const payload = { acct: from.value, to: toI.value, cc: ccI.value, bcc: bccI.value, subject: subjI.value, text: bodyI.value,
+      inReplyTo, references: refs, replyUid: m && kind !== 'forward' ? m.uid : '', replyFolder: m ? m.folder : '' };
+    const mine = () => modal.contains(sheet);
+    const finish = () => { clearTimeout(w.timer); waiting = null; if (pendingSend === w) pendingSend = null; };
+    const w = {
+      timer: setTimeout(() => w.commit(), 5000),
+      commit: async () => {
+        finish();
+        try {
+          await api('send', payload);
+          if (mine()) { modal.hidden = true; modal.replaceChildren(); }
+          toast('Sent ✓');
+        } catch (e) {
+          if (mine()) { modal.hidden = false; err.textContent = e.message; }
+          else toast("Couldn't send: " + e.message, true);
+        }
+      },
+    };
+    waiting = w;
+    pendingSend = w;
+    modal.hidden = true;
+    toast('Sending…', false, { label: 'Undo', ms: 5000, fn: () => { finish(); if (mine()) modal.hidden = false; toast('Send cancelled'); } });
   }
 }
 $('#composeBtn').onclick = () => { document.body.classList.remove('show-side'); compose(null, null); };
@@ -1055,6 +1146,97 @@ const PRESETS = [
   { re: /^zoho(mail)?\.[a-z.]+$/, imap: 'imap.zoho.com', smtp: 'smtp.zoho.com', smtpPort: 465, help: 'Zoho: make an app password in Zoho Accounts → Security.' },
 ];
 
+// ---------- new-mail alerts, unread badge, install ----------
+// While ChappyMail is open (even in a background tab or an installed app) it checks the inbox every 90 seconds.
+// New mail updates the unread badge and, if you turned alerts on, pops up a notification.
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+const alertsOn = () => 'Notification' in window && Notification.permission === 'granted' && localStorage.getItem('chm-notify') === '1';
+const onlyPeople = () => localStorage.getItem('chm-notify-people') !== '0';
+let knownKeys = null, pollBusy = false, pollTimer = 0;
+function setBadge(n) {
+  document.title = (n ? '(' + n + ') ' : '') + 'ChappyMail';
+  try { if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch (_) { /* not supported */ }
+}
+async function showAlert(title, body) {
+  const opts = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'chm-new', renotify: true };
+  try {
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    if (reg) await reg.showNotification(title, opts); else new Notification(title, opts);
+  } catch (_) { /* blocked */ }
+}
+function notifyNew(fresh) {
+  if (!alertsOn() || (!document.hidden && document.hasFocus())) return; // you're already looking at it
+  const list = onlyPeople() ? fresh.filter(isPerson) : fresh;
+  if (!list.length) return;
+  if (list.length === 1) showAlert(who(list[0].from), list[0].subject || '(no subject)');
+  else showAlert(list.length + ' new emails', list.slice(0, 3).map((m) => who(m.from)).join(', ') + (list.length > 3 ? '…' : ''));
+}
+async function pollNew() {
+  if (pollBusy || $('#app').hidden || !S.accounts.length) return;
+  pollBusy = true;
+  try {
+    const d = await api('messages?acct=all&folder=%40inbox&page=0');
+    const inbox = d.items.filter((m) => !isBurner(m.acct));
+    const unread = inbox.filter((m) => !m.seen);
+    setBadge(unread.length);
+    const fresh = knownKeys ? unread.filter((m) => !knownKeys.has(key(m))) : [];
+    knownKeys = new Set(inbox.map(key));
+    if (fresh.length) {
+      notifyNew(fresh);
+      // Show it in the list too, if you're looking at the combined inbox and aren't in the middle of something.
+      if (S.mode === 'mail' && S.view.acct === 'all' && S.view.folder === '@inbox' && !S.q && S.page === 0 && !S.selected.size && !pendingAct) {
+        S.items = d.items; S.more = d.more; renderList();
+      }
+    }
+  } catch (_) { /* offline or signed out: try again next time */ }
+  pollBusy = false;
+}
+function startPolling() {
+  clearInterval(pollTimer);
+  knownKeys = null;
+  pollNew();
+  pollTimer = setInterval(pollNew, 90000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && pollTimer) pollNew(); });
+
+let installEvent = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; if (S.mode === 'settings') showSettings(false); });
+addEventListener('appinstalled', () => { installEvent = null; if (S.mode === 'settings') showSettings(false); });
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+// The "Alerts and app" card on the Settings page.
+function alertsCard() {
+  const card = h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Alerts and app'));
+  const supported = 'Notification' in window;
+  if (!supported) {
+    card.append(h('p', { class: 'muted' }, isIOS() && !isStandalone()
+      ? 'To get alerts on iPhone or iPad, first add ChappyMail to your Home Screen (tap Share, then Add to Home Screen), then open it from there.'
+      : "This browser can't show alerts."));
+  } else if (Notification.permission === 'denied') {
+    card.append(h('p', { class: 'muted' }, "Alerts are blocked for this site. Allow notifications for mail.chappy.fish in your browser's site settings, then come back here."));
+  } else if (alertsOn()) {
+    card.append(h('p', {}, '✅ New-mail alerts are on.'),
+      h('label', { class: 'burner-toggle', style: 'margin:0 0 12px' }, h('input', { type: 'checkbox', checked: onlyPeople(), onchange: (e) => localStorage.setItem('chm-notify-people', e.target.checked ? '1' : '0') }), 'Only alert me for emails from people (not companies)'),
+      h('div', {}, h('button', { onclick: () => showAlert('ChappyMail', 'Alerts are working 👍') }, 'Send a test alert'), ' ',
+        h('button', { onclick: () => { localStorage.setItem('chm-notify', '0'); showSettings(false); } }, 'Turn off')));
+  } else {
+    card.append(h('p', { class: 'muted' }, 'Get a notification when new mail arrives.'),
+      h('button', { class: 'primary', onclick: async () => {
+        const r = await Notification.requestPermission();
+        if (r === 'granted') { localStorage.setItem('chm-notify', '1'); showAlert('ChappyMail', 'Alerts are on 👍'); }
+        showSettings(false);
+      } }, 'Turn on new-mail alerts'));
+  }
+  card.append(h('p', { class: 'muted small', style: 'margin-bottom:0' }, 'Alerts and the unread count update about every 90 seconds while ChappyMail is open, including in the background. If the app is fully closed, your phone cannot alert you.'));
+  const appBox = h('div', { style: 'margin-top:14px;padding-top:14px;border-top:1px solid var(--line)' });
+  if (isStandalone()) appBox.append(h('p', { style: 'margin:0' }, '✅ ChappyMail is installed as an app.'));
+  else if (installEvent) appBox.append(h('p', { style: 'margin-top:0' }, 'Install ChappyMail as an app with its own icon and window.'), h('button', { class: 'primary', onclick: async () => { installEvent.prompt(); await installEvent.userChoice.catch(() => {}); installEvent = null; showSettings(false); } }, 'Install ChappyMail'));
+  else if (isIOS()) appBox.append(h('p', { style: 'margin:0' }, 'To install on iPhone or iPad: tap the Share button in Safari, then ', h('strong', {}, 'Add to Home Screen'), '.'));
+  else appBox.append(h('p', { class: 'muted', style: 'margin:0' }, 'To install: open your browser menu and choose Install app (or Add to Home Screen).'));
+  card.append(appBox);
+  return card;
+}
 function showSettings(firstTime) {
   setMode('settings');
   closeReader();
@@ -1184,6 +1366,7 @@ function showSettings(firstTime) {
     h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Email accounts'), acctList),
     quick,
     form,
+    alertsCard(),
     pform));
 }
 
