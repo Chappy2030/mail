@@ -204,7 +204,7 @@ async function oauthGo(provider, burner, btn) {
 const OAUTH_NAMES = { google: 'Google', microsoft: 'Microsoft' };
 
 // ---------- sidebar ----------
-const UNIFIED = [['@inbox', 'inbox', 'Inbox'], ['@sent', 'send', 'Sent Items'], ['@junk', 'junk', 'Junk Email'], ['@trash', 'trash', 'Deleted Items']];
+const UNIFIED = [['@inbox', 'inbox', 'Inbox'], ['@sent', 'send', 'Sent Items'], ['@archive', 'archive', 'Archive'], ['@junk', 'junk', 'Junk Email'], ['@trash', 'trash', 'Deleted Items']];
 const ICONS = { inbox: 'inbox', sent: 'send', junk: 'junk', trash: 'trash', drafts: 'draft', archive: 'archive', all: 'mailall', flagged: 'flag' };
 
 // Email providers, worked out from each account's server or address.
@@ -639,7 +639,7 @@ function renderMessage(m) {
     A('replyAll', 'Reply all', () => compose('all', m), 'ra-main'),
     A('forward', 'Forward', () => compose('forward', m), 'ra-main'),
   ];
-  if (special === 'trash' || special === 'junk') acts.push(A('inbox', 'Move to inbox', () => act_([item], 'inbox'), 'ra-main'));
+  if (special === 'trash' || special === 'junk' || special === 'archive') acts.push(A('inbox', 'Move to inbox', () => act_([item], 'inbox'), 'ra-main'));
   if (special !== 'archive' && special !== 'all' && special !== 'trash') acts.push(A('archive', 'Archive', () => act_([item], 'archive'), 'ra-extra'));
   acts.push(A('trash', special === 'trash' ? 'Delete forever' : 'Delete', () => act_([item], 'delete'), 'ra-extra danger'));
   if (special !== 'junk' && special !== 'trash') acts.push(A('report', 'Report junk', () => act_([item], 'spam'), 'ra-extra'));
@@ -650,7 +650,7 @@ function renderMessage(m) {
   // Phone layout: action icons along the top, big reply buttons along the bottom.
   const P = (icon, label, fn, cls) => h('button', { class: cls || '', title: label, 'aria-label': label, onclick: fn }, ic(icon, 22));
   const top = [];
-  if (special === 'trash' || special === 'junk') top.push(P('inbox', 'Move to inbox', () => act_([item], 'inbox')));
+  if (special === 'trash' || special === 'junk' || special === 'archive') top.push(P('inbox', 'Move to inbox', () => act_([item], 'inbox')));
   if (special !== 'archive' && special !== 'all' && special !== 'trash') top.push(P('archive', 'Archive', () => act_([item], 'archive')));
   top.push(P('trash', special === 'trash' ? 'Delete forever' : 'Delete', () => act_([item], 'delete')));
   top.push(P('flag', item.flagged ? 'Unflag' : 'Flag', () => { act_([item], item.flagged ? 'unstar' : 'star').then(() => renderMessage(m)); }, item.flagged ? 'on' : ''));

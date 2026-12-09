@@ -810,7 +810,12 @@ async function apply(m: Imap, folder: string, uids: number[], action: string) {
     case "star": return m.store(uids, "+FLAGS.SILENT", "\\Flagged");
     case "unstar": return m.store(uids, "-FLAGS.SILENT", "\\Flagged");
     case "archive": { const t = await target("archive"); if (t !== folder) await m.move(uids, t); return; }
-    case "inbox": if (folder !== "INBOX") await m.move(uids, "INBOX"); return;
+    case "inbox": {
+      if (folder === "INBOX") return;
+      // Gmail's All Mail (its archive): copying adds the Inbox label back; moving out of All Mail would trash it.
+      if (m.gmail && folder === await special(m, "all")) { for (const s of Imap.sets(uids)) await m.run("UID", "COPY", s, '"INBOX"'); return; }
+      return m.move(uids, "INBOX");
+    }
     case "spam": { const t = await target("junk"); if (t !== folder) await m.move(uids, t); return; }
     case "delete": { const t = await target("trash"); if (t === folder) await m.destroy(uids); else await m.move(uids, t); return; }
   }
@@ -934,7 +939,12 @@ async function route(b: any, uid: string, admin: SupabaseClient): Promise<unknow
       const size = list.length > 1 ? 30 : 50, page = Math.max(0, +str("page") || 0);
       const items: ReturnType<typeof item>[] = [], errors: unknown[] = [];
       await Promise.all(list.map(async (a) => {
-        try { items.push(...await useImap(a, async (m) => listFolder(a, m, await resolve(m, str("folder") || "@inbox"), page, str("q"), size))); }
+        try { items.push(...await useImap(a, async (m) => {
+          const fold = str("folder") || "@inbox", raw = await resolve(m, fold);
+          // Gmail's archive is "All Mail", which also holds the inbox and sent mail: show only what was archived.
+          const q = fold === "@archive" && m.gmail ? ("-in:inbox -in:sent -in:drafts -in:chats " + str("q")) : str("q");
+          return listFolder(a, m, raw, page, q, size);
+        })); }
         catch (e) { errors.push({ acct: a.id, email: a.email, error: (e as Error).message }); }
       }));
       items.sort((x, y) => y.ts - x.ts);
