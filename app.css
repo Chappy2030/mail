@@ -430,3 +430,6 @@ body.selecting .list-head #selAll { display: grid; }
 }
 .logo-fill img { width: 100%; height: 100%; object-fit: cover; }
 .logo-fill { box-shadow: none; }
+
+/* each email's tag in the top right: which account it came from */
+.acct-tag { max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
