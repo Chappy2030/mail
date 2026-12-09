@@ -418,3 +418,13 @@ body.selecting .list-head #selAll { display: grid; }
 .list-head #selAll:checked, .list-head #selAll:indeterminate { background: var(--brand); border-color: var(--brand); }
 .list-head #selAll:checked::after { content: ""; width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
 .list-head #selAll:indeterminate::after { content: ""; width: 10px; height: 2px; background: #fff; border-radius: 1px; }
+
+/* select circles are exactly the size of the pictures, so nothing changes size when you start selecting */
+.row input[type=checkbox], .list-head #selAll { width: 32px; height: 32px; margin: 0; border-width: 2px; }
+.row input[type=checkbox]:checked::after, .list-head #selAll:checked::after { width: 8px; height: 15px; border-width: 0 2.5px 2.5px 0; transform: translateY(-2px) rotate(45deg); }
+.list-head #selAll:indeterminate::after { width: 14px; height: 2.5px; }
+.list-head { padding-left: 6px; }
+@media (max-width: 820px) {
+  .row input[type=checkbox] { width: 40px; height: 40px; margin: 0; }
+  .row input[type=checkbox]:checked::after { width: 10px; height: 18px; border-width: 0 3px 3px 0; }
+}
