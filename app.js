@@ -496,7 +496,7 @@ function renderList() {
 let swipeBlock = false;
 function swipeWrap(row, m) {
   const sp = ((S.view.acct === 'all' ? S.view.folder : ((S.folders[m.acct] || []).find((x) => x.raw === m.folder) || {}).special) || '').replace('@', '');
-  const rightAct = ['archive', 'junk', 'trash'].includes(sp) ? 'inbox' : 'archive';
+  const rightAct = sp === 'archive' ? 'inbox' : 'archive';
   const under = h('div', { class: 'swipe-under' },
     h('span', { class: 'su su-r' }, ic(rightAct === 'archive' ? 'archive' : 'inbox', 22), rightAct === 'archive' ? 'Archive' : 'Move to inbox'),
     h('span', { class: 'su su-l' }, 'Delete', ic('trash', 22)));
