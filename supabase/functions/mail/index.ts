@@ -898,6 +898,26 @@ async function route(b: any, uid: string, admin: SupabaseClient): Promise<unknow
       return { ok: true };
     }
 
+    case "logos": {
+      // Company logos for the message list, fetched here so the app can look at their shape (Google's icon
+      // service doesn't let web pages read the pixels). Returns site -> data URL, or null when there is no logo.
+      const sites = (Array.isArray(b.sites) ? b.sites : []).filter((s: unknown) => typeof s === "string" && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(s)).slice(0, 40) as string[];
+      const out: Record<string, string | null> = {};
+      await Promise.all(sites.map(async (s) => {
+        try {
+          const r = await fetch("https://www.google.com/s2/favicons?sz=64&domain=" + encodeURIComponent(s), { signal: AbortSignal.timeout(5000) });
+          const type = r.headers.get("content-type") ?? "";
+          if (!r.ok || !/^image\//.test(type)) { out[s] = null; return; }
+          const bytes = new Uint8Array(await r.arrayBuffer());
+          if (bytes.length > 60_000) { out[s] = null; return; }
+          let bin = "";
+          for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+          out[s] = "data:" + type.split(";")[0] + ";base64," + btoa(bin);
+        } catch { out[s] = null; }
+      }));
+      return out;
+    }
+
     case "accounts/nickname": {
       const a = accts.find((x) => x.id === str("id"));
       if (!a) throw new HttpErr(404, "That account isn't set up");
