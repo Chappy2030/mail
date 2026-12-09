@@ -254,14 +254,14 @@ function renderNav() {
     for (const p of usedProviders()) for (const a of S.accounts.filter((x) => group(x).id === p.id)) {
       if (a === S.accounts.find((x) => group(x).id === p.id)) nav.append(h('div', { class: 'sec' }, h('span', { class: 'pbadge', style: 'background:' + p.color }, p.label)));
       nav.append(h('div', { class: 'sec acct', title: a.email, onclick: () => toggleAcct(a) },
-        ic(S.open[a.id] ? 'chevD' : 'chevR', 14), h('span', { class: 'lbl' }, a.email), h('span', { class: 'dot', style: 'background:' + a.color })));
+        ic(S.open[a.id] ? 'chevD' : 'chevR', 14), h('span', { class: 'lbl' }, a.email.split('@')[0]), h('span', { class: 'dot', style: 'background:' + a.color })));
       if (S.open[a.id]) {
         const sub = h('div', { class: 'sub' });
         const fl = S.folders[a.id];
         if (!fl) sub.append(h('div', { class: 'muted small', style: 'padding:4px 10px' }, h('span', { class: 'spin' }), ' Loading folders'));
         else for (const f of fl) {
           sub.append(navItem(ICONS[f.special] || 'folder', f.name, mail && v.acct === a.id && v.folder === f.raw,
-            () => openView({ acct: a.id, folder: f.raw, title: f.name + ' · ' + a.email })));
+            () => openView({ acct: a.id, folder: f.raw, title: f.name + ' · ' + a.email.split('@')[0] })));
         }
         nav.append(sub);
       }
