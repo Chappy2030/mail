@@ -765,7 +765,7 @@ function frameDoc(m) {
   const base = dark && !m.html
     ? 'html{background:#292929;color:#f0f0f0}a{color:#6cb8ff}blockquote{color:#bbb!important;border-left-color:#666!important}'
     : dark
-      ? 'html{background:#d6d6d6;color:#1b1e25;filter:invert(1) hue-rotate(180deg)}img,video,picture,canvas,svg{filter:invert(1) hue-rotate(180deg)}'
+      ? 'html{background:#fff;color:#1b1e25;filter:invert(1) hue-rotate(180deg) contrast(.68)}img,video,picture,canvas,svg{filter:invert(1) hue-rotate(180deg) contrast(1.47)}'
       : 'html{background:#fff;color:#1b1e25}';
   const head = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + csp + '">' +
     '<meta name="referrer" content="no-referrer"><base target="_blank">' +
