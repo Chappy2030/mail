@@ -596,11 +596,41 @@ async function openMessage(item) {
 }
 
 // Pastel circle with initials, coloured by address.
+// Company logos: mail from a company's own domain shows that site's icon (fetched from Google's public favicon
+// service) in place of initials. Personal mail providers are skipped, and sites with only a tiny icon keep initials.
+const PERSONAL = new Set(('gmail.com googlemail.com outlook.com hotmail.com live.com msn.com yahoo.com ymail.com rocketmail.com aol.com icloud.com me.com mac.com ' +
+  'proton.me protonmail.com pm.me gmx.com gmx.net gmx.de mail.com zoho.com yandex.com yandex.ru hey.com fastmail.com tutanota.com tuta.io qq.com 163.com ' +
+  'web.de comcast.net verizon.net att.net sbcglobal.net cox.net charter.net chappy.fish').split(' '));
+const LOGO = new Map(); // site -> 'ok' | 'none'
+function logoSite(email) {
+  const d = String(email || '').toLowerCase().split('@')[1];
+  if (!d || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)) return null;
+  const p = d.split('.');
+  // Keep the registrable part: mail.amazon.com -> amazon.com, email.bbc.co.uk -> bbc.co.uk
+  const n = p.length > 2 && p.at(-1).length === 2 && /^(co|com|org|net|ac|gov|edu|ne|or)$/.test(p.at(-2)) ? 3 : 2;
+  const site = p.slice(-n).join('.');
+  return PERSONAL.has(site) || PERSONAL.has(d) ? null : site;
+}
 function paintAvatar(el, a) {
   const hh = hue(a && a.email);
   el.textContent = initials(a);
   el.style.background = 'hsl(' + hh + ' 62% 86%)';
   el.style.color = 'hsl(' + hh + ' 55% 28%)';
+  el.classList.remove('logo');
+  const site = logoSite(a && a.email);
+  if (!site || LOGO.get(site) === 'none') return el;
+  const img = new Image();
+  img.alt = '';
+  img.referrerPolicy = 'no-referrer';
+  const show = () => { el.replaceChildren(img); el.classList.add('logo'); el.style.background = '#fff'; };
+  img.onload = () => {
+    if (img.naturalWidth < 32) { LOGO.set(site, 'none'); return; }
+    LOGO.set(site, 'ok');
+    show();
+  };
+  img.onerror = () => LOGO.set(site, 'none');
+  img.src = 'https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(site);
+  if (LOGO.get(site) === 'ok' && img.complete && img.naturalWidth) show();
   return el;
 }
 const avatarEl = (a, cls) => paintAvatar(h('div', { class: cls, 'aria-hidden': 'true' }), a);

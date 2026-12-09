@@ -394,3 +394,7 @@ nav .acct .dot { margin-left: auto; }
   .row:hover .av { visibility: visible; }
   .list.selecting .row input[type=checkbox] { opacity: 1; }
 }
+
+/* company logos in place of initials */
+.logo { overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+.logo img { width: 62%; height: 62%; object-fit: contain; display: block; }
