@@ -273,7 +273,7 @@ function renderNav() {
     for (const p of usedProviders()) for (const a of S.accounts.filter((x) => group(x).id === p.id)) {
       if (a === S.accounts.find((x) => group(x).id === p.id)) nav.append(h('div', { class: 'sec' }, h('span', { class: 'pbadge', style: 'background:' + p.color }, p.label)));
       nav.append(h('div', { class: 'sec acct', title: a.email, onclick: () => toggleAcct(a) },
-        ic(S.open[a.id] ? 'chevD' : 'chevR', 14), h('span', { class: 'lbl nick', title: 'Click to rename', onclick: (e) => { e.stopPropagation(); renameAcct(a, e.currentTarget); } }, acctLabel(a)), h('span', { class: 'dot', style: 'background:' + a.color })));
+        ic(S.open[a.id] ? 'chevD' : 'chevR', 14), h('span', { class: 'lbl nick', title: 'Double-click to rename', onclick: (e) => nickClick(e, a) }, acctLabel(a)), h('span', { class: 'dot', style: 'background:' + a.color })));
       if (S.open[a.id]) {
         const sub = h('div', { class: 'sub' });
         const fl = S.folders[a.id];
@@ -293,7 +293,15 @@ function renderNav() {
 
 // The account's label: your nickname if you've set one, otherwise its address.
 const acctLabel = (a) => a.nickname || a.email;
-// Click the name in the folder pane to rename it in place. Enter saves, Esc cancels, empty goes back to the address.
+// Double-click (or double-tap) the name in the folder pane to rename it in place; a single click opens its folders.
+let nickTimer = 0;
+function nickClick(e, a) {
+  e.stopPropagation();
+  const span = e.currentTarget;
+  if (nickTimer) { clearTimeout(nickTimer); nickTimer = 0; return renameAcct(a, span); }
+  nickTimer = setTimeout(() => { nickTimer = 0; toggleAcct(a); }, 300);
+}
+// Enter saves, Esc cancels, empty goes back to the address.
 function renameAcct(a, span) {
   const inp = h('input', { class: 'nick-input', value: a.nickname || '', placeholder: a.email, maxlength: '40', 'aria-label': 'Nickname for ' + a.email });
   let done = false;
