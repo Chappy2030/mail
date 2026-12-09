@@ -375,3 +375,22 @@ nav .acct .nick { cursor: text; border-radius: 3px; padding: 0 2px; flex: 0 1 au
 nav .acct .nick:hover { background: var(--hover); text-decoration: underline dotted; }
 nav .acct .dot { margin-left: auto; }
 .nick-input { flex: 1; min-width: 0; padding: 2px 6px; font-weight: 600; font-size: 14px; border: 1px solid var(--brand) !important; }
+
+/* phone fixes: no drawer shadow when closed; selection replaces the blue header like Outlook; no sticky hover after a tap */
+@media (max-width: 820px) {
+  #side { box-shadow: none; }
+  body.show-side #side { box-shadow: 4px 0 24px rgba(0,0,0,.25); }
+  body.selecting .bulk { position: fixed; top: 0; left: 0; right: 0; z-index: 8; height: calc(52px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 8px 0 4px; background: var(--top); color: #fff; border: none; font-size: 18px; gap: 4px; }
+  body.selecting .bulk .bulk-x, body.selecting .bulk [data-bulk="all"] { color: #fff; }
+  body.selecting .bulk .bulk-x:hover, body.selecting .bulk [data-bulk="all"]:hover { background: rgba(255,255,255,.14); }
+}
+@media (hover: none) {
+  .row:hover { background: transparent; }
+  .row.flagged:hover { background: var(--flag-bg); }
+  .row.picked:hover, .row.on:hover { background: var(--sel); }
+  .row:hover .qa { display: none; }
+  .row:hover input[type=checkbox] { opacity: 0; }
+  .row:hover .av { visibility: visible; }
+  .list.selecting .row input[type=checkbox] { opacity: 1; }
+}
