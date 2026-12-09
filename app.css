@@ -1,5 +1,6 @@
 /* ChappyMail — laid out like a modern web mail client (Outlook-style): blue top bar, ribbon,
    folder pane, message list and reading pane as white panels on a grey background. */
+:root { color-scheme: light; }
 :root {
   --brand: #1f5eff; --brand-hover: #1a4fd9; --brand-press: #123ba6; --brand-soft: #eef3ff; --brand-text: #1f5eff;
   --bg: #f6f8fc; --panel: #fff; --panel2: #f1f4f9; --line: #e4e8f0; --line2: #d3d9e4;
@@ -7,15 +8,6 @@
   --danger: #c50f1f; --flag-bg: #fdf6d8; --flag: #c50f1f; --unread: #0b1324; --top: #0b1a3a; --top-text: #fff;
   --search-bg: #fff; --shadow: 0 1px 2px #0b13240d, 0 10px 30px #0b132412;
   --accent: var(--brand); --accent2: var(--brand-hover);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --brand: #5b86ff; --brand-hover: #7a9cff; --brand-press: #3d6af0; --brand-soft: #16224a; --brand-text: #8fb2ff;
-    --bg: #0a1020; --panel: #111a2e; --panel2: #17223a; --line: #24314b; --line2: #33436a;
-    --text: #eef2f9; --muted: #9aa6bb; --hover: #17223a; --sel: #2a3d70; --sel-hover: #34498a;
-    --flag-bg: #463f1a; --flag: #f1707b; --unread: #eef2f9; --top: #060b17; --top-text: #fff; --search-bg: #17223a;
-    --shadow: 0 1px 2px rgba(0,0,0,.5);
-  }
 }
 @font-face { font-family: "Hanken Grotesk"; font-style: normal; font-weight: 300 700; font-display: swap; src: url(fonts/hanken-grotesk-latin.woff2) format("woff2"); }
 * { box-sizing: border-box; }
@@ -135,7 +127,6 @@ nav .sub { padding-left: 8px; }
 .more { display: flex; margin: 12px auto; }
 .empty { color: var(--muted); padding: 40px 20px; text-align: center; }
 .banner { margin: 6px 12px; padding: 6px 10px; border-radius: 4px; background: #fde7e9; color: var(--danger); font-size: 13px; }
-@media (prefers-color-scheme: dark) { .banner { background: #3b1a1d; } }
 
 /* provider tabs, styled like Focused / Other */
 .ptabs { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; flex: none; }
@@ -435,7 +426,6 @@ body.selecting .list-head #selAll { display: grid; }
 /* each email's tag in the top right: which account it came from */
 .acct-tag { max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
 
-@media (prefers-color-scheme: dark) { #rFrame { background: var(--panel); } }
 
 /* ---------- swipe actions (phone) ---------- */
 .row-wrap { position: relative; overflow: hidden; }
