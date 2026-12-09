@@ -623,8 +623,9 @@ const PERSONAL = new Set(('gmail.com googlemail.com outlook.com hotmail.com live
   'proton.me protonmail.com pm.me gmx.com gmx.net gmx.de mail.com zoho.com yandex.com yandex.ru hey.com fastmail.com tutanota.com tuta.io qq.com 163.com ' +
   'web.de comcast.net verizon.net att.net sbcglobal.net cox.net charter.net chappy.fish').split(' '));
 // site -> { u: data URL, fill: true when the logo is a full square } | 0 (no usable logo). Kept on this device.
-const LOGO = new Map(Object.entries(JSON.parse(localStorage.getItem('chm-logos2') || '{}')));
-const saveLogos = () => { try { localStorage.setItem('chm-logos2', JSON.stringify(Object.fromEntries(LOGO))); } catch { /* full */ } };
+localStorage.removeItem('chm-logos2');
+const LOGO = new Map(Object.entries(JSON.parse(localStorage.getItem('chm-logos3') || '{}')));
+const saveLogos = () => { try { localStorage.setItem('chm-logos3', JSON.stringify(Object.fromEntries(LOGO))); } catch { /* full */ } };
 const logoWait = new Map(); // site -> avatar elements waiting for it
 let logoTimer = 0;
 function logoSite(email) {
@@ -651,7 +652,9 @@ function logoShape(url) {
       const alpha = (i, j) => px[(j * w + i) * 4 + 3];
       const k = Math.max(1, Math.round(w * 0.06)); // just inside each corner
       const corners = [alpha(k, k), alpha(w - 1 - k, k), alpha(k, hgt - 1 - k), alpha(w - 1 - k, hgt - 1 - k)];
-      res({ u: url, fill: corners.every((v) => v > 200) });
+      // Solid square (corners filled) or solid round badge (middle of each edge filled) -> fill the circle.
+      const mids = [alpha(w >> 1, k), alpha(w >> 1, hgt - 1 - k), alpha(k, hgt >> 1), alpha(w - 1 - k, hgt >> 1)];
+      res({ u: url, fill: corners.every((v) => v > 200) || mids.every((v) => v > 200) });
     };
     img.onerror = () => res(null);
     img.src = url;
