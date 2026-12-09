@@ -387,18 +387,26 @@ function renderList() {
   const showProv = multi && usedProviders().length > 1 && (S.prov || 'all') === 'all';
   const rows = items.map((m) => {
     const k = key(m);
-    const cb = h('input', { type: 'checkbox', 'aria-label': 'Select', checked: S.selected.has(k), onclick: (e) => {
-      e.stopPropagation();
-      if (e.target.checked) S.selected.add(k); else S.selected.delete(k);
+    // Tapping the picture (or long-pressing the row) selects it; while anything is selected, tapping a row selects it too.
+    const toggle = () => {
+      if (S.selected.has(k)) S.selected.delete(k); else S.selected.add(k);
       renderBulk();
-    } });
+      renderList();
+    };
+    const cb = h('input', { type: 'checkbox', 'aria-label': 'Select', checked: S.selected.has(k), tabindex: '-1' });
     const sent = S.view.folder === '@sent' || /sent/i.test(S.view.folder);
     const person = sent ? (m.to || [])[0] : m.from;
     const fromName = sent ? 'To: ' + ((m.to || []).map(who).join(', ') || '—') : who(m.from);
     // Quick actions that appear when you hover a row, like Outlook's.
     const qa = (icon, title, action) => h('button', { class: 'qa-btn', title, 'aria-label': title, onclick: (e) => { e.stopPropagation(); act_([m], action()); } }, ic(icon, 16));
-    return h('div', { class: 'row' + (m.seen ? '' : ' unread') + (m.flagged ? ' flagged' : '') + (S.current && key(S.current) === k ? ' on' : ''), role: 'listitem', 'data-k': k, onclick: () => openMessage(m) },
-      h('div', { class: 'pick' }, avatarEl(person, 'av'), cb),
+    let pressTimer = 0, pressed = false;
+    const endPress = () => clearTimeout(pressTimer);
+    return h('div', { class: 'row' + (m.seen ? '' : ' unread') + (m.flagged ? ' flagged' : '') + (S.selected.has(k) ? ' picked' : '') + (S.current && key(S.current) === k ? ' on' : ''),
+      role: 'listitem', 'data-k': k,
+      onclick: () => { if (pressed) { pressed = false; return; } if (S.selected.size) toggle(); else openMessage(m); },
+      onpointerdown: (e) => { if (e.pointerType !== 'mouse') pressTimer = setTimeout(() => { pressed = true; if (navigator.vibrate) navigator.vibrate(15); toggle(); }, 450); },
+      onpointerup: endPress, onpointercancel: endPress, onpointerleave: endPress, oncontextmenu: (e) => { if (e.pointerType !== 'mouse' && pressed) e.preventDefault(); } },
+      h('div', { class: 'pick', onclick: (e) => { e.stopPropagation(); toggle(); } }, avatarEl(person, 'av'), cb),
       h('div', { class: 'body' },
         h('div', { class: 'l1' },
           multi ? h('span', { class: 'dot', style: 'background:' + color(m.acct), title: (acctById(m.acct) || {}).email }) : null,
@@ -423,6 +431,8 @@ function renderBulk() {
   $('#bulk').hidden = n === 0;
   $('#bulkCount').textContent = n + ' selected';
   $('#list').classList.toggle('selecting', n > 0);
+  $('#selBar').hidden = n === 0;
+  document.body.classList.toggle('selecting', n > 0);
   const all = S.mode === 'mail' ? visible() : [];
   $('#selAll').checked = n > 0 && n >= all.length;
   $('#selAll').indeterminate = n > 0 && n < all.length;
@@ -447,7 +457,7 @@ function renderRibbon() {
   const flag = document.querySelector('#ribbon [data-r="flag"]');
   flag.lastChild.textContent = t.length && t.every((x) => x.flagged) ? 'Unflag' : 'Flag';
 }
-$('#ribbon').addEventListener('click', async (e) => {
+const ribbonClick = async (e) => {
   const b = e.target.closest('[data-r]');
   if (!b || b.disabled) return;
   const r = b.dataset.r, t = targets(), m = openMsg();
@@ -458,11 +468,14 @@ $('#ribbon').addEventListener('click', async (e) => {
   await act_(t, action);
   if (S.selected.size) { S.selected.clear(); renderBulk(); renderList(); }
   renderRibbon();
-});
+};
+$('#ribbon').addEventListener('click', ribbonClick);
+$('#selBar').addEventListener('click', ribbonClick);
 $('#bulk').addEventListener('click', async (e) => {
-  const act = e.target.dataset && e.target.dataset.bulk;
+  const bb = e.target.closest('[data-bulk]'), act = bb && bb.dataset.bulk;
   if (!act) return;
   if (act === 'clear') { S.selected.clear(); renderBulk(); renderList(); return; }
+  if (act === 'all') { for (const m of visible()) S.selected.add(key(m)); renderBulk(); renderList(); return; }
   const items = S.items.filter((m) => S.selected.has(key(m)));
   await act_(items, act);
   S.selected.clear();

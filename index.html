@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0f6cbd">
-<link rel="stylesheet" href="app.css?v=202612081754">
+<link rel="stylesheet" href="app.css?v=202612081757">
 </head>
 <body>
 
@@ -74,7 +74,7 @@
     </header>
     <div id="provTabs" class="ptabs" role="tablist" aria-label="Email provider" hidden></div>
     <div id="bulk" class="bulk" hidden>
-      <span id="bulkCount"></span>
+      <button data-bulk="clear" class="ghost bulk-x only-narrow" aria-label="Cancel" data-ic="back"></button><span id="bulkCount"></span><button data-bulk="all" class="ghost only-narrow">Select all</button>
       <button data-bulk="clear" class="ghost">Clear</button>
     </div>
     <div id="errors"></div>
@@ -111,6 +111,13 @@
 
   <section id="wide" hidden></section>
   <button id="fab" class="fab only-narrow" aria-label="New mail" data-ic="compose"></button>
+  <nav id="selBar" class="selbar" aria-label="Selected emails" hidden>
+    <button data-r="delete" data-ic="trash">Delete</button>
+    <button data-r="archive" data-ic="archive">Archive</button>
+    <button data-r="read" data-ic="read">Read</button>
+    <button data-r="flag" data-ic="flag">Flag</button>
+    <button data-r="spam" data-ic="report">Junk</button>
+  </nav>
   <nav id="tabbar" class="tabbar only-narrow" aria-label="Sections">
     <button data-tab="mail" data-ic="mailTab">Mail</button>
     <button data-tab="search" data-ic="search">Search</button>
@@ -122,6 +129,6 @@
 <div id="modal" class="modal" hidden></div>
 <div id="toast" class="toast" role="status"></div>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="app.js?v=202612081754"></script>
+<script src="app.js?v=202612081757"></script>
 </body>
 </html>
