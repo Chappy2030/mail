@@ -437,7 +437,7 @@ function renderList() {
   const showProv = multi && usedProviders().length > 1 && (S.prov || 'all') === 'all';
   const rows = items.map((m) => {
     const k = key(m);
-    // Tapping the picture (or long-pressing the row) selects it; while anything is selected, tapping a row selects it too.
+    // Tapping the picture selects it; while anything is selected, tapping a row selects it too.
     const toggle = () => {
       if (S.selected.has(k)) S.selected.delete(k); else S.selected.add(k);
       renderBulk();
@@ -449,13 +449,9 @@ function renderList() {
     const fromName = sent ? 'To: ' + ((m.to || []).map(who).join(', ') || '—') : who(m.from);
     // Quick actions that appear when you hover a row, like Outlook's.
     const qa = (icon, title, action) => h('button', { class: 'qa-btn', title, 'aria-label': title, onclick: (e) => { e.stopPropagation(); act_([m], action()); } }, ic(icon, 16));
-    let pressTimer = 0, pressed = false;
-    const endPress = () => clearTimeout(pressTimer);
     return h('div', { class: 'row' + (m.seen ? '' : ' unread') + (m.flagged ? ' flagged' : '') + (S.selected.has(k) ? ' picked' : '') + (S.current && key(S.current) === k ? ' on' : ''),
       role: 'listitem', 'data-k': k,
-      onclick: () => { if (pressed) { pressed = false; return; } if (S.selected.size) toggle(); else openMessage(m); },
-      onpointerdown: (e) => { if (e.pointerType !== 'mouse') pressTimer = setTimeout(() => { pressed = true; if (navigator.vibrate) navigator.vibrate(15); toggle(); }, 450); },
-      onpointerup: endPress, onpointercancel: endPress, onpointerleave: endPress, oncontextmenu: (e) => { if (e.pointerType !== 'mouse' && pressed) e.preventDefault(); } },
+      onclick: () => { if (S.selected.size) toggle(); else openMessage(m); } },
       h('div', { class: 'pick', onclick: (e) => { e.stopPropagation(); toggle(); } }, avatarEl(person, 'av'), cb),
       h('div', { class: 'body' },
         h('div', { class: 'l1' },
