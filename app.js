@@ -162,6 +162,23 @@ $('#loginForm').addEventListener('submit', async (e) => {
 });
 $('#loginOut').onclick = async () => { await sb.auth.signOut(); showLogin('pw'); };
 
+// Phones (and home-screen apps) can keep an old copy of the page. Check for a newer version when the app opens or
+// comes back to the front, and load it straight away.
+const MY_VERSION = (document.querySelector('script[src*="app.js?v="]')?.getAttribute('src') || '').split('v=')[1] || '';
+async function checkUpdate() {
+  if (!MY_VERSION || location.protocol !== 'https:') return;
+  try {
+    const html = await (await fetch('/?check=' + Date.now(), { cache: 'no-store' })).text();
+    const live = (html.match(/app\.js\?v=(\d+)/) || [])[1];
+    if (!live || live === MY_VERSION || sessionStorage.getItem('chm-tried') === live) return;
+    if (document.querySelector('#modal:not([hidden])')) return; // don't throw away an email being written
+    sessionStorage.setItem('chm-tried', live);
+    location.replace('/?v=' + live);
+  } catch { /* offline: try next time */ }
+}
+if (new URLSearchParams(location.search).has('v')) history.replaceState(null, '', location.pathname);
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 async function start() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return showLogin('pw');
