@@ -405,3 +405,7 @@ nav .acct .nick { user-select: none; -webkit-user-select: none; touch-action: ma
 .row:hover .av { visibility: visible; }
 .list.selecting .row input[type=checkbox] { opacity: 1; }
 .row .pick:hover .av { filter: brightness(.92); }
+
+/* the "select all" box beside the folder title only appears once you're selecting */
+.list-head #selAll { display: none; }
+body.selecting .list-head #selAll { display: block; }
