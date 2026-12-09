@@ -711,9 +711,9 @@ function renderCleanup() {
 // ---------- settings ----------
 const PRESETS = [
   { re: /^(gmail|googlemail)\.com$/, imap: 'imap.gmail.com', smtp: 'smtp.gmail.com', smtpPort: 465,
-    help: 'Easiest: use <strong>Sign in with Google</strong> above. Or: turn on 2-Step Verification, then make an app password at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a> and paste it below.' },
+    oauth: 'google', help: 'Turn on 2-Step Verification, then make an app password at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a> and paste it below.' },
   { re: /^(outlook|hotmail|live|msn)\.[a-z.]+$/, imap: 'outlook.office365.com', smtp: 'smtp-mail.outlook.com', smtpPort: 587,
-    help: 'Easiest: use <strong>Sign in with Microsoft</strong> above (it can send, too). Or: make an app password under Microsoft account → Security → Advanced security options. Microsoft has been switching off password sign-in for mail apps, so this may be refused. Outlook can be read and cleaned up here, but not sent from.' },
+    oauth: 'microsoft', help: 'Make an app password under Microsoft account → Security → Advanced security options. Microsoft has been switching off password sign-in for mail apps, so this may be refused. Outlook can be read and cleaned up here, but not sent from.' },
   { re: /^(icloud|me|mac)\.com$/, imap: 'imap.mail.me.com', smtp: 'smtp.mail.me.com', smtpPort: 587,
     help: 'iCloud: make an app-specific password at <a href="https://account.apple.com" target="_blank" rel="noopener noreferrer">account.apple.com</a> → Sign-In and Security. iCloud can be read and cleaned up here, but not sent from.' },
   { re: /^(yahoo|ymail|rocketmail)\.[a-z.]+$/, imap: 'imap.mail.yahoo.com', smtp: 'smtp.mail.yahoo.com', smtpPort: 465,
@@ -755,7 +755,9 @@ function showSettings(firstTime) {
   const quick = h('div', { class: 'card', hidden: true }, h('h3', { style: 'margin-top:0' }, 'Add an account the easy way'),
     h('p', { class: 'muted' }, 'Sign in with your provider. No app password needed.'), quickBtns,
     h('label', { class: 'burner-toggle', style: 'margin-top:12px' }, quickBurner, '🔥 Add it as a burner account'));
+  let ready = [];
   api('oauth/providers').then((list) => {
+    if (Array.isArray(list)) ready = list;
     if (!Array.isArray(list) || !list.length) return;
     quickBtns.replaceChildren(...list.map((p) => h('button', { class: 'oauth-btn oauth-' + p, onclick: (e) => oauthGo(p, quickBurner.checked, e.currentTarget) },
       h('span', { class: 'oauth-logo' }, p === 'google' ? 'G' : '⊞'), 'Sign in with ' + OAUTH_NAMES[p])));
@@ -792,7 +794,7 @@ function showSettings(firstTime) {
     const p = PRESETS.find((x) => x.re.test(dom));
     if (p) {
       F.imapHost.value = p.imap; F.imapPort.value = 993; F.smtpHost.value = p.smtp; F.smtpPort.value = p.smtpPort;
-      help.innerHTML = p.help; help.hidden = false;
+      help.innerHTML = (ready.includes(p.oauth) ? 'Easiest: use <strong>Sign in with ' + OAUTH_NAMES[p.oauth] + '</strong> above. Or: ' : '') + p.help; help.hidden = false;
     } else if (dom.includes('.')) {
       F.imapHost.value = 'imap.' + dom; F.imapPort.value = 993; F.smtpHost.value = 'smtp.' + dom; F.smtpPort.value = 465;
       help.textContent = 'Not a provider ChappyMail knows. It guessed the servers below; check your provider\'s IMAP settings if it fails.';
