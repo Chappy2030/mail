@@ -70,3 +70,15 @@ grant execute on function public.mail_delete_secret(uuid) to service_role;
 
 -- Let your Money Thing login use ChappyMail (change the email if needed):
 -- insert into public.mail_allowed (user_id) select id from auth.users where email = 'you@example.com' on conflict do nothing;
+
+-- Sign-in usernames: type a username instead of an email at the ChappyMail login. Only the edge function reads this.
+create table if not exists public.mail_usernames (
+  user_id  uuid primary key references auth.users (id) on delete cascade,
+  username text not null unique check (username ~ '^[a-z0-9_.-]{3,30}$')
+);
+alter table public.mail_usernames enable row level security;
+alter table public.mail_usernames force row level security;
+revoke all on public.mail_usernames from public, anon, authenticated;
+grant select, insert, update, delete on public.mail_usernames to service_role;
+-- Your first username (change it later in ChappyMail → Settings):
+insert into public.mail_usernames (user_id, username) select user_id, 'chappywashere' from public.mail_allowed limit 1 on conflict do nothing;

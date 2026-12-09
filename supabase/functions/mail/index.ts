@@ -945,6 +945,20 @@ async function route(b: any, uid: string, admin: SupabaseClient): Promise<unknow
       return { ok: true };
     }
 
+    case "username": {
+      const { data } = await admin.from("mail_usernames").select("username").eq("user_id", uid).maybeSingle();
+      return { username: data?.username ?? "" };
+    }
+
+    case "username/set": {
+      throttle(uid, "uname", 10, 3_600_000);
+      const u = str("username").trim().toLowerCase();
+      if (!/^[a-z0-9_.-]{3,30}$/.test(u)) throw new HttpErr(400, "Use 3 to 30 letters, numbers, dots, dashes or underscores.");
+      const { error } = await admin.from("mail_usernames").upsert({ user_id: uid, username: u });
+      if (error) throw new HttpErr(400, /duplicate|unique/i.test(error.message) ? "That username is taken." : "Couldn't save that username.");
+      return { ok: true, username: u };
+    }
+
     case "logos": {
       // Company logos for the message list, fetched here so the app can look at their shape (Google's icon
       // service doesn't let web pages read the pixels). Returns site -> data URL, or null when there is no logo.
@@ -1197,6 +1211,28 @@ Deno.serve(async (req) => {
   const userDb = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
+  // Username sign-in (before anyone is signed in). The username is looked up here so the email never reaches the
+  // browser, and a wrong username gives the exact same answer as a wrong password.
+  let body: any;
+  try { body = await req.json(); } catch { return json({ error: "Bad request" }, 400); }
+  if (body?.op === "login") {
+    const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "?";
+    const uname = String(body.username ?? "").trim().toLowerCase().slice(0, 60);
+    const pw = String(body.password ?? "").slice(0, 200);
+    const bad = () => json({ error: "Wrong username or password." }, 401);
+    try { throttle(ip, "login", 15, 15 * 60_000); throttle("u:" + uname, "login", 8, 15 * 60_000); }
+    catch { return json({ error: "Too many tries. Wait a few minutes and try again." }, 429); }
+    const anon = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { auth: { persistSession: false } });
+    let email = "nobody@invalid.example";
+    if (/^[a-z0-9_.-]{3,30}$/.test(uname)) {
+      const { data: row } = await admin.from("mail_usernames").select("user_id").eq("username", uname).maybeSingle();
+      if (row) { const { data: u } = await admin.auth.admin.getUserById(row.user_id); if (u?.user?.email) email = u.user.email; }
+    }
+    const { data: s, error: se } = await anon.auth.signInWithPassword({ email, password: pw });
+    if (se || !s?.session || email === "nobody@invalid.example") return bad();
+    return json({ access_token: s.session.access_token, refresh_token: s.session.refresh_token });
+  }
+
   const { data: { user }, error: ue } = await userDb.auth.getUser(jwt);
   if (ue || !user) return json({ error: "Please sign in" }, 401);
 
@@ -1212,8 +1248,6 @@ Deno.serve(async (req) => {
 
   try { throttle(user.id, "all", 240, 60_000); } catch (e) { return json({ error: (e as Error).message }, 429); }
 
-  let body: any;
-  try { body = await req.json(); } catch { return json({ error: "Bad request" }, 400); }
   try {
     return json(await route(body ?? {}, user.id, admin));
   } catch (e) {

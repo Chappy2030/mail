@@ -137,7 +137,7 @@ function showLogin(step, msg) {
 }
 function friendly(e) {
   const c = (e && (e.code || e.message)) || '';
-  if (/invalid_credentials|Invalid login/i.test(c)) return 'Wrong email or password.';
+  if (/invalid_credentials|Invalid login/i.test(c)) return 'Wrong username or password.';
   if (/email_not_confirmed/i.test(c)) return 'Confirm your email first (check your inbox).';
   if (/mfa|totp|invalid_code|code/i.test(c)) return 'That code did not work. Use the newest code and check your device clock.';
   if (/rate|too many/i.test(c)) return 'Too many tries. Wait a minute and try again.';
@@ -149,8 +149,21 @@ $('#loginForm').addEventListener('submit', async (e) => {
   $('#loginBtn').disabled = true;
   try {
     if (loginStep === 'pw') {
-      const { error } = await sb.auth.signInWithPassword({ email: $('#loginEmail').value.trim(), password: $('#loginPw').value });
-      if (error) throw error;
+      const who = $('#loginEmail').value.trim();
+      if (who.includes('@')) { // an email still works as a fallback
+        const { error } = await sb.auth.signInWithPassword({ email: who, password: $('#loginPw').value });
+        if (error) throw error;
+      } else {
+        // The server looks the username up (so your email never reaches this page) and hands back a session.
+        const { data, error } = await sb.functions.invoke('mail', { body: { op: 'login', username: who, password: $('#loginPw').value } });
+        if (error) {
+          let m = '';
+          try { m = (await error.context.json()).error; } catch (_) { /* no json */ }
+          throw new Error(m || "Couldn't reach the sign-in service. Try again.");
+        }
+        const { error: se } = await sb.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
+        if (se) throw se;
+      }
       $('#loginPw').value = '';
     } else {
       const code = $('#loginCode').value.trim();
@@ -1380,10 +1393,19 @@ function showSettings(firstTime) {
     try { await api('accounts/delete', { id: a.id }); S.accounts = await api('accounts'); drawAccts(); renderNav(); toast('Removed'); } catch (x) { fail(x); }
   }
 
+  const unameI = h('input', { type: 'text', maxlength: '30', autocapitalize: 'none', spellcheck: 'false', placeholder: 'username' });
+  const unameBtn = h('button', { onclick: async (e) => {
+    e.target.disabled = true;
+    try { const r = await api('username/set', { username: unameI.value }); unameI.value = r.username; toast('Username saved. Use it next time you sign in.'); }
+    catch (x) { fail(x); }
+    e.target.disabled = false;
+  } }, 'Save');
   const pform = h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Your sign-in'),
     h('p', {}, 'Signed in as ', h('strong', {}, S.me || ''), '. ChappyMail uses your Money Thing account, so change your password or 2-step verification on ',
       h('a', { href: 'https://money.chappy.fish/', target: '_blank', rel: 'noopener' }, 'money.chappy.fish'), '.'),
+    h('div', { style: 'margin:12px 0' }, h('label', {}, 'Username ', unameI, ' ', unameBtn), h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'This is what you type to sign in. Letters, numbers, dots, dashes and underscores.')),
     h('button', { onclick: async () => { await sb.auth.signOut(); showLogin('pw'); } }, 'Sign out'));
+  api('username').then((r) => { unameI.value = r.username || ''; }).catch(() => {});
 
   w.replaceChildren(h('div', { class: 'page' },
     h('div', { class: 'bar', style: 'padding:0;border:none;min-height:0' }, h('button', { class: 'icon only-narrow', onclick: () => document.body.classList.add('show-side') }, '☰'), h('h2', {}, '⚙️ Settings')),
