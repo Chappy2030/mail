@@ -5,24 +5,24 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data: https:; connect-src 'self' https://ylmqvrefuphrbldrslvi.supabase.co wss://ylmqvrefuphrbldrslvi.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ChappyMail</title>
+<title>Mail Thing</title>
 <link rel="icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="ChappyMail">
+<meta name="apple-mobile-web-app-title" content="Mail Thing">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#0f6cbd">
-<link rel="stylesheet" href="app.css?v=202612090654">
+<link rel="stylesheet" href="app.css?v=202612091200">
 </head>
 <body>
 
 <div id="login" class="login" hidden>
   <form id="loginForm" class="login-card">
     <img src="icon.svg" alt="" width="56" height="56">
-    <h1>ChappyMail</h1>
-    <p class="muted small" id="loginHint">Sign in with your ChappyMail username.</p>
+    <h1>Mail Thing</h1>
+    <p class="muted small" id="loginHint">Sign in with your Mail Thing username.</p>
     <div id="pwStep">
       <label>Username <input id="loginEmail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
       <label>Password <input id="loginPw" type="password" autocomplete="current-password"></label>
@@ -39,7 +39,7 @@
 <div id="app" hidden>
   <header id="topbar">
     <button class="tb-btn" id="menuBtn" aria-label="Show or hide folders" data-ic="menu"></button>
-    <div class="tb-brand"><img src="icon.svg" alt="" width="22" height="22"><span>ChappyMail</span></div>
+    <div class="tb-brand"><img src="icon.svg" alt="" width="22" height="22"><span>Mail Thing</span></div>
     <h1 id="mTitle" class="m-title only-narrow">Inbox</h1>
     <form id="searchForm" class="tb-search" role="search"><span class="tb-sic" data-ic="search"></span><input id="search" type="search" placeholder="Search" aria-label="Search mail"></form>
     <div class="tb-right">
@@ -134,6 +134,6 @@
 <div id="modal" class="modal" hidden></div>
 <div id="toast" class="toast" role="status"></div>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="app.js?v=202612090654"></script>
+<script src="app.js?v=202612091200"></script>
 </body>
 </html>

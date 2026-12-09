@@ -1,7 +1,7 @@
 'use strict';
 // Never run inside someone else's page (clickjacking): if framed, blank out and break out.
 if (top !== self) { document.documentElement.textContent = ''; try { top.location = self.location; } catch (_) { /* blocked: staying blank is fine */ } throw new Error('framed'); }
-// ChappyMail web app. Talks to the local server's /api.
+// Mail Thing web app. Talks to the local server's /api.
 
 const $ = (s) => document.querySelector(s);
 
@@ -1079,7 +1079,7 @@ async function unsubscribe(acct, folder, uid, info, name) {
   }
   try {
     const d = await api('unsubscribe', { acct, folder, uid });
-    if (!confirm('To unsubscribe, ChappyMail will send an email to ' + d.to + ' from ' + (acctById(acct) || {}).email + '. Send it?')) return false;
+    if (!confirm('To unsubscribe, Mail Thing will send an email to ' + d.to + ' from ' + (acctById(acct) || {}).email + '. Send it?')) return false;
     await api('unsubscribe', { acct, folder, uid, confirm: '1' });
     toast('Unsubscribe email sent to ' + name);
     return true;
@@ -1183,14 +1183,14 @@ const PRESETS = [
 ];
 
 // ---------- new-mail alerts, unread badge, install ----------
-// While ChappyMail is open (even in a background tab or an installed app) it checks the inbox every 90 seconds.
+// While Mail Thing is open (even in a background tab or an installed app) it checks the inbox every 90 seconds.
 // New mail updates the unread badge and, if you turned alerts on, pops up a notification.
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 const alertsOn = () => 'Notification' in window && Notification.permission === 'granted' && localStorage.getItem('chm-notify') === '1';
 const onlyPeople = () => localStorage.getItem('chm-notify-people') !== '0';
 let knownKeys = null, pollBusy = false, pollTimer = 0;
 function setBadge(n) {
-  document.title = (n ? '(' + n + ') ' : '') + 'ChappyMail';
+  document.title = (n ? '(' + n + ') ' : '') + 'Mail Thing';
   try { if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch (_) { /* not supported */ }
 }
 async function showAlert(title, body) {
@@ -1204,7 +1204,7 @@ function notifyNew(fresh) {
   if (!alertsOn() || (!document.hidden && document.hasFocus())) return; // you're already looking at it
   const list = onlyPeople() ? fresh.filter(isPerson) : fresh;
   if (!list.length) return;
-  if (localStorage.getItem('chm-notify-hide') === '1') showAlert('ChappyMail', list.length === 1 ? 'You have a new email' : list.length + ' new emails');
+  if (localStorage.getItem('chm-notify-hide') === '1') showAlert('Mail Thing', list.length === 1 ? 'You have a new email' : list.length + ' new emails');
   else if (list.length === 1) showAlert(who(list[0].from), list[0].subject || '(no subject)');
   else showAlert(list.length + ' new emails', list.slice(0, 3).map((m) => who(m.from)).join(', ') + (list.length > 3 ? '…' : ''));
 }
@@ -1248,7 +1248,7 @@ function alertsCard() {
   const supported = 'Notification' in window;
   if (!supported) {
     card.append(h('p', { class: 'muted' }, isIOS() && !isStandalone()
-      ? 'To get alerts on iPhone or iPad, first add ChappyMail to your Home Screen (tap Share, then Add to Home Screen), then open it from there.'
+      ? 'To get alerts on iPhone or iPad, first add Mail Thing to your Home Screen (tap Share, then Add to Home Screen), then open it from there.'
       : "This browser can't show alerts."));
   } else if (Notification.permission === 'denied') {
     card.append(h('p', { class: 'muted' }, "Alerts are blocked for this site. Allow notifications for mail.chappy.fish in your browser's site settings, then come back here."));
@@ -1256,20 +1256,20 @@ function alertsCard() {
     card.append(h('p', {}, '✅ New-mail alerts are on.'),
       h('label', { class: 'burner-toggle', style: 'margin:0 0 12px' }, h('input', { type: 'checkbox', checked: onlyPeople(), onchange: (e) => localStorage.setItem('chm-notify-people', e.target.checked ? '1' : '0') }), 'Only alert me for emails from people (not companies)'),
       h('label', { class: 'burner-toggle', style: 'margin:0 0 12px' }, h('input', { type: 'checkbox', checked: localStorage.getItem('chm-notify-hide') === '1', onchange: (e) => localStorage.setItem('chm-notify-hide', e.target.checked ? '1' : '0') }), 'Hide who it is from and the subject (so nobody can read it on your lock screen)'),
-      h('div', {}, h('button', { onclick: () => showAlert('ChappyMail', 'Alerts are working 👍') }, 'Send a test alert'), ' ',
+      h('div', {}, h('button', { onclick: () => showAlert('Mail Thing', 'Alerts are working 👍') }, 'Send a test alert'), ' ',
         h('button', { onclick: () => { localStorage.setItem('chm-notify', '0'); showSettings(false); } }, 'Turn off')));
   } else {
     card.append(h('p', { class: 'muted' }, 'Get a notification when new mail arrives.'),
       h('button', { class: 'primary', onclick: async () => {
         const r = await Notification.requestPermission();
-        if (r === 'granted') { localStorage.setItem('chm-notify', '1'); showAlert('ChappyMail', 'Alerts are on 👍'); }
+        if (r === 'granted') { localStorage.setItem('chm-notify', '1'); showAlert('Mail Thing', 'Alerts are on 👍'); }
         showSettings(false);
       } }, 'Turn on new-mail alerts'));
   }
-  card.append(h('p', { class: 'muted small', style: 'margin-bottom:0' }, 'Alerts and the unread count update about every 90 seconds while ChappyMail is open, including in the background. If the app is fully closed, your phone cannot alert you.'));
+  card.append(h('p', { class: 'muted small', style: 'margin-bottom:0' }, 'Alerts and the unread count update about every 90 seconds while Mail Thing is open, including in the background. If the app is fully closed, your phone cannot alert you.'));
   const appBox = h('div', { style: 'margin-top:14px;padding-top:14px;border-top:1px solid var(--line)' });
-  if (isStandalone()) appBox.append(h('p', { style: 'margin:0' }, '✅ ChappyMail is installed as an app.'));
-  else if (installEvent) appBox.append(h('p', { style: 'margin-top:0' }, 'Install ChappyMail as an app with its own icon and window.'), h('button', { class: 'primary', onclick: async () => { installEvent.prompt(); await installEvent.userChoice.catch(() => {}); installEvent = null; showSettings(false); } }, 'Install ChappyMail'));
+  if (isStandalone()) appBox.append(h('p', { style: 'margin:0' }, '✅ Mail Thing is installed as an app.'));
+  else if (installEvent) appBox.append(h('p', { style: 'margin-top:0' }, 'Install Mail Thing as an app with its own icon and window.'), h('button', { class: 'primary', onclick: async () => { installEvent.prompt(); await installEvent.userChoice.catch(() => {}); installEvent = null; showSettings(false); } }, 'Install Mail Thing'));
   else if (isIOS()) appBox.append(h('p', { style: 'margin:0' }, 'To install on iPhone or iPad: tap the Share button in Safari, then ', h('strong', {}, 'Add to Home Screen'), '.'));
   else appBox.append(h('p', { class: 'muted', style: 'margin:0' }, 'To install: open your browser menu and choose Install app (or Add to Home Screen).'));
   card.append(appBox);
@@ -1350,7 +1350,7 @@ function showSettings(firstTime) {
       help.innerHTML = (ready.includes(p.oauth) ? 'Easiest: use <strong>Sign in with ' + OAUTH_NAMES[p.oauth] + '</strong> above. Or: ' : '') + p.help; help.hidden = false;
     } else if (dom.includes('.')) {
       F.imapHost.value = 'imap.' + dom; F.imapPort.value = 993; F.smtpHost.value = 'smtp.' + dom; F.smtpPort.value = 465;
-      help.textContent = 'Not a provider ChappyMail knows. It guessed the servers below; check your provider\'s IMAP settings if it fails.';
+      help.textContent = 'Not a provider Mail Thing knows. It guessed the servers below; check your provider\'s IMAP settings if it fails.';
       help.hidden = false;
       $('#adv').open = true;
     } else help.hidden = true;
@@ -1389,7 +1389,7 @@ function showSettings(firstTime) {
     b.disabled = false; b.textContent = 'Check and save';
   }
   async function removeAcct(a) {
-    if (!confirm('Remove ' + a.email + ' from ChappyMail? (Your emails stay on the mail server.)')) return;
+    if (!confirm('Remove ' + a.email + ' from Mail Thing? (Your emails stay on the mail server.)')) return;
     try { await api('accounts/delete', { id: a.id }); S.accounts = await api('accounts'); drawAccts(); renderNav(); toast('Removed'); } catch (x) { fail(x); }
   }
 
@@ -1401,7 +1401,7 @@ function showSettings(firstTime) {
     e.target.disabled = false;
   } }, 'Save');
   const pform = h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Your sign-in'),
-    h('p', {}, 'Signed in as ', h('strong', {}, S.me || ''), '. ChappyMail uses your Money Thing account, so change your password or 2-step verification on ',
+    h('p', {}, 'Signed in as ', h('strong', {}, S.me || ''), '. Mail Thing uses your Money Thing account, so change your password or 2-step verification on ',
       h('a', { href: 'https://money.chappy.fish/', target: '_blank', rel: 'noopener' }, 'money.chappy.fish'), '.'),
     h('div', { style: 'margin:12px 0' }, h('label', {}, 'Username ', unameI, ' ', unameBtn), h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'This is what you type to sign in. Letters, numbers, dots, dashes and underscores.')),
     h('button', { onclick: async () => { await sb.auth.signOut(); showLogin('pw'); } }, 'Sign out'));
@@ -1409,7 +1409,7 @@ function showSettings(firstTime) {
 
   w.replaceChildren(h('div', { class: 'page' },
     h('div', { class: 'bar', style: 'padding:0;border:none;min-height:0' }, h('button', { class: 'icon only-narrow', onclick: () => document.body.classList.add('show-side') }, '☰'), h('h2', {}, '⚙️ Settings')),
-    firstTime ? h('p', {}, 'Welcome! Add your first email account to get started. ChappyMail connects with an ', h('strong', {}, 'app password'), ' — a separate password your email provider makes just for apps, so your real password is never stored here.') : null,
+    firstTime ? h('p', {}, 'Welcome! Add your first email account to get started. Mail Thing connects with an ', h('strong', {}, 'app password'), ' — a separate password your email provider makes just for apps, so your real password is never stored here.') : null,
     h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Email accounts'), acctList),
     quick,
     form,

@@ -1,6 +1,6 @@
 {
-  "name": "ChappyMail",
-  "short_name": "ChappyMail",
+  "name": "Mail Thing",
+  "short_name": "Mail Thing",
   "description": "All your email accounts in one place.",
   "id": "/",
   "start_url": "/",

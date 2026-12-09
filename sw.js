@@ -1,4 +1,4 @@
-// ChappyMail service worker: lets the app install and show new-mail alerts. It does not cache anything,
+// Mail Thing service worker: lets the app install and show new-mail alerts. It does not cache anything,
 // so the site always loads fresh from the network.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
