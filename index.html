@@ -8,8 +8,8 @@
 <title>ChappyMail</title>
 <link rel="icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#111318">
-<link rel="stylesheet" href="app.css?v=202612081652">
+<meta name="theme-color" content="#0f6cbd">
+<link rel="stylesheet" href="app.css?v=202612081747">
 </head>
 <body>
 
@@ -32,49 +32,71 @@
 </div>
 
 <div id="app" hidden>
+  <header id="topbar">
+    <button class="tb-btn" id="menuBtn" aria-label="Show or hide folders" data-ic="menu"></button>
+    <div class="tb-brand"><img src="icon.svg" alt="" width="22" height="22"><span>ChappyMail</span></div>
+    <form id="searchForm" class="tb-search" role="search"><span class="tb-sic" data-ic="search"></span><input id="search" type="search" placeholder="Search" aria-label="Search mail"></form>
+    <div class="tb-right">
+      <button class="tb-btn" id="refreshBtn" title="Refresh" aria-label="Refresh" data-ic="refresh"></button>
+      <button class="tb-btn" id="settingsBtn" title="Settings" aria-label="Settings" data-ic="settings"></button>
+      <button class="tb-me" id="meBtn" title="Your account"></button>
+    </div>
+  </header>
+
+  <div id="ribbon" role="toolbar" aria-label="Mail actions">
+    <button id="composeBtn" class="new-mail" data-ic="compose">New mail</button>
+    <span class="rsep"></span>
+    <button data-r="delete" data-ic="trash">Delete</button>
+    <button data-r="archive" data-ic="archive">Archive</button>
+    <button data-r="spam" data-ic="report">Report</button>
+    <button data-r="sweep" data-ic="sweep">Sweep</button>
+    <span class="rsep"></span>
+    <button data-r="read" data-ic="read">Read / Unread</button>
+    <button data-r="flag" data-ic="flag">Flag</button>
+    <span class="rsep"></span>
+    <button data-r="reply" data-ic="reply">Reply</button>
+    <button data-r="all" data-ic="replyAll">Reply all</button>
+    <button data-r="forward" data-ic="forward">Forward</button>
+    <button data-r="unsub" data-ic="unsub">Unsubscribe</button>
+  </div>
+
   <aside id="side">
-    <div class="brand"><img src="icon.svg" alt="" width="26" height="26"> ChappyMail</div>
-    <button id="composeBtn" class="primary compose">✎ Compose</button>
     <nav id="nav"></nav>
   </aside>
   <div id="scrim"></div>
 
   <section id="listPane">
-    <header class="bar">
-      <button class="icon only-narrow" id="menuBtn" aria-label="Menu">☰</button>
+    <header class="list-head">
+      <input type="checkbox" id="selAll" aria-label="Select all">
       <h2 id="listTitle">Inbox</h2>
-      <button class="icon" id="refreshBtn" title="Refresh" aria-label="Refresh">↻</button>
     </header>
-    <form id="searchForm" class="search"><input id="search" type="search" placeholder="Search mail" aria-label="Search mail"></form>
     <div id="provTabs" class="ptabs" role="tablist" aria-label="Email provider" hidden></div>
     <div id="bulk" class="bulk" hidden>
       <span id="bulkCount"></span>
-      <button data-bulk="archive">Archive</button>
-      <button data-bulk="delete">Delete</button>
-      <button data-bulk="read">Read</button>
-      <button data-bulk="unread">Unread</button>
-      <button data-bulk="clear" class="ghost">✕</button>
+      <button data-bulk="clear" class="ghost">Clear</button>
     </div>
     <div id="errors"></div>
     <div id="list" class="list" role="list"></div>
   </section>
 
   <section id="readPane">
-    <div id="readEmpty" class="empty">Pick an email to read it.</div>
+    <div id="readEmpty" class="empty read-empty"><span data-ic="readBig"></span><strong>Select an item to read</strong><span>Nothing is selected</span></div>
     <article id="reader" hidden>
-      <header class="bar reader-bar">
-        <button class="icon only-narrow" id="backBtn" aria-label="Back">←</button>
-        <div class="actions" id="readActions"></div>
+      <header class="reader-bar">
+        <button class="tb-btn only-narrow" id="backBtn" aria-label="Back" data-ic="back"></button>
+        <h1 id="rSubject"></h1>
       </header>
       <div class="reader-head">
-        <h1 id="rSubject"></h1>
         <div class="meta">
           <div class="avatar" id="rAvatar"></div>
           <div class="who">
             <div><strong id="rFromName"></strong> <span class="muted" id="rFromEmail"></span></div>
             <div class="muted small" id="rTo"></div>
           </div>
-          <div class="muted small" id="rDate"></div>
+          <div class="meta-right">
+            <div class="actions" id="readActions"></div>
+            <div class="muted small" id="rDate"></div>
+          </div>
         </div>
         <div id="imgBar" class="notice" hidden>Pictures are hidden to stop senders tracking you. <button id="loadImgBtn">Show pictures</button></div>
       </div>
@@ -84,11 +106,12 @@
   </section>
 
   <section id="wide" hidden></section>
+  <button id="fab" class="fab only-narrow" aria-label="New mail" data-ic="compose"></button>
 </div>
 
 <div id="modal" class="modal" hidden></div>
 <div id="toast" class="toast" role="status"></div>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="app.js?v=202612081652"></script>
+<script src="app.js?v=202612081747"></script>
 </body>
 </html>

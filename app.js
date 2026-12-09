@@ -2,6 +2,45 @@
 // ChappyMail web app. Talks to the local server's /api.
 
 const $ = (s) => document.querySelector(s);
+
+// Line icons (20×20, drawn with the text colour).
+const ICON = {
+  menu: '<path d="M3 5.5h14M3 10h14M3 14.5h14"/>',
+  search: '<circle cx="8.5" cy="8.5" r="5"/><path d="M12.3 12.3 17 17"/>',
+  refresh: '<path d="M16 10a6 6 0 1 1-1.8-4.3"/><path d="M16 3.5V7h-3.5"/>',
+  settings: '<circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/><circle cx="10" cy="10" r="5.2"/>',
+  compose: '<path d="M11 4.5H5a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 5 16.5h9a1.5 1.5 0 0 0 1.5-1.5V9"/><path d="m14.5 3 2.5 2.5-6.5 6.5H8v-2.5z"/>',
+  inbox: '<rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M2.5 11h4l1.5 2h4l1.5-2h4"/>',
+  send: '<path d="M3 10 17 3.5 13 17l-3.5-5.5z"/><path d="M9.5 11.5 17 3.5"/>',
+  junk: '<circle cx="10" cy="10" r="6.5"/><path d="m5.4 5.4 9.2 9.2"/>',
+  trash: '<path d="M3.5 6h13M8 6V4h4v2"/><path d="m5 6 .9 10.2a1 1 0 0 0 1 .8h6.2a1 1 0 0 0 1-.8L15 6"/><path d="M8.5 9v5M11.5 9v5"/>',
+  draft: '<path d="m13 3.5 3.5 3.5L7 16.5H3.5V13z"/>',
+  archive: '<rect x="2.5" y="3.5" width="15" height="4" rx="1"/><path d="M4 7.5V15a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 16 15V7.5M8 11h4"/>',
+  mailall: '<rect x="2.5" y="6" width="12" height="9" rx="1.5"/><path d="m3 7 5.5 4L14 7"/><path d="M5.5 4h10a2 2 0 0 1 2 2v7"/>',
+  flag: '<path d="M5 17.5V3"/><path d="M5 3.5h10.5l-2.2 3.7 2.2 3.8H5"/>',
+  folder: '<path d="M2.5 6A1.5 1.5 0 0 1 4 4.5h4l2 2h6A1.5 1.5 0 0 1 17.5 8v7a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 15z"/>',
+  report: '<path d="M10 2.8 18 16.5H2z"/><path d="M10 8v4M10 14.2v.1"/>',
+  sweep: '<path d="m14.5 2.5-4 7"/><path d="M6 9.5h8l1.5 7.5h-11z"/><path d="M8 13v4M11 13v4"/>',
+  read: '<path d="M2.5 8.5 10 3.5l7.5 5V16a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"/><path d="m2.5 8.5 7.5 5 7.5-5"/>',
+  reply: '<path d="M8 5 3 10l5 5"/><path d="M3 10h8.5a5.5 5.5 0 0 1 5.5 5.5"/>',
+  replyAll: '<path d="M10 5 5 10l5 5"/><path d="M6 5 1 10l5 5"/><path d="M5 10h6.5a5.5 5.5 0 0 1 5.5 5.5"/>',
+  forward: '<path d="m12 5 5 5-5 5"/><path d="M17 10H8.5A5.5 5.5 0 0 0 3 15.5"/>',
+  unsub: '<rect x="2.5" y="4.5" width="15" height="11" rx="1.5"/><path d="m3 5.5 7 5 7-5M2.5 2.5l15 15"/>',
+  back: '<path d="M12.5 4 6.5 10l6 6"/>',
+  chevR: '<path d="m8 5 5 5-5 5"/>',
+  chevD: '<path d="m5 8 5 5 5-5"/>',
+  attach: '<path d="m14.5 9.5-5.3 5.3a3 3 0 0 1-4.2-4.2l6.2-6.2a2 2 0 0 1 2.8 2.8l-6 6a1 1 0 0 1-1.4-1.4l5.2-5.2"/>',
+  star: '<path d="m10 2.8 2.2 4.6 5 .6-3.7 3.5 1 5L10 14l-4.5 2.5 1-5L2.8 8l5-.6z"/>',
+  readBig: '<rect x="2.5" y="4.5" width="15" height="11" rx="1.5"/><path d="m3 5.5 7 5 7-5"/>',
+};
+function ic(name, size) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 20 20', width: size || 18, height: size || 18, fill: 'none', stroke: 'currentColor',
+    'stroke-width': '1.4', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: 'i', 'aria-hidden': 'true' })) s.setAttribute(k, v);
+  s.innerHTML = ICON[name] || ICON.folder;
+  return s;
+}
+for (const el of document.querySelectorAll('[data-ic]')) el.prepend(ic(el.dataset.ic, el.dataset.ic === 'readBig' ? 64 : 18));
 const S = {
   accounts: [],
   view: { acct: 'all', folder: '@inbox', title: 'All inboxes' },
@@ -129,6 +168,8 @@ async function start() {
   try { S.accounts = await api('accounts'); }
   catch (e) { return showLogin(/allowed/.test(e.message) ? 'out' : 'pw', e.message); }
   S.me = session.user.email;
+  paintAvatar($('#meBtn'), { email: S.me, name: '' });
+  $('#meBtn').title = S.me;
   $('#login').hidden = true;
   $('#app').hidden = false;
   // Back from "Sign in with Google/Microsoft": the provider sent us ?code=…&state=….
@@ -161,8 +202,8 @@ async function oauthGo(provider, burner, btn) {
 const OAUTH_NAMES = { google: 'Google', microsoft: 'Microsoft' };
 
 // ---------- sidebar ----------
-const UNIFIED = [['@inbox', '📥', 'Inbox'], ['@sent', '📤', 'Sent'], ['@junk', '⚠️', 'Spam'], ['@trash', '🗑️', 'Trash']];
-const ICONS = { inbox: '📥', sent: '📤', junk: '⚠️', trash: '🗑️', drafts: '📝', archive: '🗄️', all: '🗂️', flagged: '⭐' };
+const UNIFIED = [['@inbox', 'inbox', 'Inbox'], ['@sent', 'send', 'Sent Items'], ['@junk', 'junk', 'Junk Email'], ['@trash', 'trash', 'Deleted Items']];
+const ICONS = { inbox: 'inbox', sent: 'send', junk: 'junk', trash: 'trash', drafts: 'draft', archive: 'archive', all: 'mailall', flagged: 'flag' };
 
 // Email providers, worked out from each account's server or address.
 const PROVIDERS = [
@@ -196,7 +237,7 @@ const visible = () => {
 
 function navItem(icon, label, on, click, dotColor) {
   return h('button', { class: 'item' + (on ? ' on' : ''), onclick: () => { document.body.classList.remove('show-side'); click(); } },
-    dotColor ? h('span', { class: 'ic' }, h('span', { class: 'dot', style: 'background:' + dotColor })) : h('span', { class: 'ic' }, icon),
+    dotColor ? h('span', { class: 'ic' }, h('span', { class: 'dot', style: 'background:' + dotColor })) : h('span', { class: 'ic' }, ic(icon)),
     h('span', { class: 'lbl' }, label));
 }
 
@@ -205,7 +246,7 @@ function renderNav() {
   nav.replaceChildren();
   const v = S.view, mail = S.mode === 'mail';
   if (S.accounts.length) {
-    nav.append(h('div', { class: 'sec' }, S.accounts.length > 1 ? 'All accounts' : 'Mail'));
+    nav.append(h('div', { class: 'sec' }, ic('chevD', 14), S.accounts.length > 1 ? 'Favorites' : 'Folders'));
     for (const [f, ic, label] of UNIFIED) {
       nav.append(navItem(ic, label, mail && v.acct === 'all' && v.folder === f,
         () => openView({ acct: 'all', folder: f, title: S.accounts.length > 1 ? 'All ' + label.toLowerCase() : label })));
@@ -213,22 +254,22 @@ function renderNav() {
     for (const p of usedProviders()) for (const a of S.accounts.filter((x) => group(x).id === p.id)) {
       if (a === S.accounts.find((x) => group(x).id === p.id)) nav.append(h('div', { class: 'sec' }, h('span', { class: 'pbadge', style: 'background:' + p.color }, p.label)));
       nav.append(h('div', { class: 'sec acct', title: a.email, onclick: () => toggleAcct(a) },
-        h('span', { class: 'dot', style: 'background:' + a.color }), h('span', { class: 'lbl' }, a.email), h('span', { class: 'muted' }, S.open[a.id] ? '▾' : '▸')));
+        ic(S.open[a.id] ? 'chevD' : 'chevR', 14), h('span', { class: 'lbl' }, a.email), h('span', { class: 'dot', style: 'background:' + a.color })));
       if (S.open[a.id]) {
         const sub = h('div', { class: 'sub' });
         const fl = S.folders[a.id];
         if (!fl) sub.append(h('div', { class: 'muted small', style: 'padding:4px 10px' }, h('span', { class: 'spin' }), ' Loading folders'));
         else for (const f of fl) {
-          sub.append(navItem(ICONS[f.special] || '📁', f.name, mail && v.acct === a.id && v.folder === f.raw,
+          sub.append(navItem(ICONS[f.special] || 'folder', f.name, mail && v.acct === a.id && v.folder === f.raw,
             () => openView({ acct: a.id, folder: f.raw, title: f.name + ' · ' + a.email })));
         }
         nav.append(sub);
       }
     }
   }
-  nav.append(h('div', { class: 'sec' }, 'Tools'));
-  nav.append(navItem('🧹', 'Clean up', S.mode === 'cleanup', showCleanup));
-  nav.append(navItem('⚙️', 'Settings', S.mode === 'settings', () => showSettings(false)));
+  nav.append(h('div', { class: 'sec' }, ic('chevD', 14), 'Tools'));
+  nav.append(navItem('sweep', 'Clean up', S.mode === 'cleanup', showCleanup));
+  nav.append(navItem('settings', 'Settings', S.mode === 'settings', () => showSettings(false)));
 }
 
 async function toggleAcct(a) {
@@ -240,7 +281,11 @@ async function toggleAcct(a) {
   }
 }
 
-$('#menuBtn').onclick = () => document.body.classList.add('show-side');
+const narrow = () => matchMedia('(max-width: 820px)').matches;
+$('#menuBtn').onclick = () => document.body.classList.toggle(narrow() ? 'show-side' : 'side-off');
+$('#settingsBtn').onclick = () => showSettings(false);
+$('#meBtn').onclick = () => showSettings(false);
+$('#fab').onclick = () => compose(null, null);
 $('#scrim').onclick = () => document.body.classList.remove('show-side');
 
 // ---------- message list ----------
@@ -325,14 +370,27 @@ function renderList() {
       if (e.target.checked) S.selected.add(k); else S.selected.delete(k);
       renderBulk();
     } });
-    const fromName = S.view.folder === '@sent' || /sent/i.test(S.view.folder) ? 'To: ' + ((m.to || []).map(who).join(', ') || '—') : who(m.from);
-    return h('div', { class: 'row' + (m.seen ? '' : ' unread') + (S.current && key(S.current) === k ? ' on' : ''), role: 'listitem', 'data-k': k, onclick: () => openMessage(m) },
-      cb,
-      h('div', { class: 'from' }, multi ? h('span', { class: 'dot', style: 'background:' + color(m.acct), title: (acctById(m.acct) || {}).email }) : null,
-        h('span', { class: 'who' }, fromName),
-        showProv ? h('span', { class: 'pbadge', style: 'background:' + provOf(m.acct).color }, provOf(m.acct).label) : null),
-      h('div', { class: 'date' }, h('span', { class: 'flags' }, m.flagged ? '★ ' : ''), m.attach ? '📎 ' : '', fmtDate(m.date)),
-      h('div', { class: 'subj' }, m.subject || '(no subject)'));
+    const sent = S.view.folder === '@sent' || /sent/i.test(S.view.folder);
+    const person = sent ? (m.to || [])[0] : m.from;
+    const fromName = sent ? 'To: ' + ((m.to || []).map(who).join(', ') || '—') : who(m.from);
+    // Quick actions that appear when you hover a row, like Outlook's.
+    const qa = (icon, title, action) => h('button', { class: 'qa-btn', title, 'aria-label': title, onclick: (e) => { e.stopPropagation(); act_([m], action()); } }, ic(icon, 16));
+    return h('div', { class: 'row' + (m.seen ? '' : ' unread') + (m.flagged ? ' flagged' : '') + (S.current && key(S.current) === k ? ' on' : ''), role: 'listitem', 'data-k': k, onclick: () => openMessage(m) },
+      h('div', { class: 'pick' }, avatarEl(person, 'av'), cb),
+      h('div', { class: 'body' },
+        h('div', { class: 'l1' },
+          multi ? h('span', { class: 'dot', style: 'background:' + color(m.acct), title: (acctById(m.acct) || {}).email }) : null,
+          h('span', { class: 'from' }, fromName),
+          showProv ? h('span', { class: 'pbadge', style: 'background:' + provOf(m.acct).color }, provOf(m.acct).label) : null,
+          h('span', { class: 'qa' },
+            qa('trash', 'Delete', () => 'delete'),
+            qa('read', m.seen ? 'Mark as unread' : 'Mark as read', () => (m.seen ? 'unread' : 'read')),
+            qa('flag', m.flagged ? 'Unflag' : 'Flag', () => (m.flagged ? 'unstar' : 'star')))),
+        h('div', { class: 'l2' },
+          h('span', { class: 'subj' }, m.subject || '(no subject)'),
+          m.attach ? h('span', { class: 'mark' }, ic('attach', 14)) : null,
+          m.flagged ? h('span', { class: 'mark flag' }, ic('flag', 14)) : null,
+          h('span', { class: 'date' }, fmtDate(m.date)))));
   });
   if (S.more) rows.push(h('button', { class: 'more', onclick: (e) => { e.target.disabled = true; S.page++; load(true); } }, 'Load more'));
   list.replaceChildren(...rows);
@@ -342,7 +400,43 @@ function renderBulk() {
   const n = S.selected.size;
   $('#bulk').hidden = n === 0;
   $('#bulkCount').textContent = n + ' selected';
+  $('#list').classList.toggle('selecting', n > 0);
+  const all = S.mode === 'mail' ? visible() : [];
+  $('#selAll').checked = n > 0 && n >= all.length;
+  $('#selAll').indeterminate = n > 0 && n < all.length;
+  renderRibbon();
 }
+$('#selAll').onchange = (e) => {
+  S.selected.clear();
+  if (e.target.checked) for (const m of visible()) S.selected.add(key(m));
+  renderBulk();
+  renderList();
+};
+
+// The ribbon acts on the ticked emails, or on the open one when none are ticked.
+const targets = () => { const sel = S.items.filter((m) => S.selected.has(key(m))); return sel.length ? sel : S.current ? [S.current] : []; };
+const openMsg = () => (S.msg && S.current && S.msg.listItem === S.current && !S.selected.size ? S.msg : null);
+function renderRibbon() {
+  const t = targets(), m = openMsg();
+  for (const b of document.querySelectorAll('#ribbon [data-r]')) {
+    const r = b.dataset.r;
+    b.disabled = r === 'sweep' ? false : ['reply', 'all', 'forward'].includes(r) ? !m : r === 'unsub' ? !(m && m.unsub) : !t.length;
+  }
+  const flag = document.querySelector('#ribbon [data-r="flag"]');
+  flag.lastChild.textContent = t.length && t.every((x) => x.flagged) ? 'Unflag' : 'Flag';
+}
+$('#ribbon').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-r]');
+  if (!b || b.disabled) return;
+  const r = b.dataset.r, t = targets(), m = openMsg();
+  if (r === 'sweep') return showCleanup();
+  if (r === 'reply' || r === 'all' || r === 'forward') return compose(r, m);
+  if (r === 'unsub') return unsubscribe(m.acct, m.folder, m.uid, m.unsub, who(m.from));
+  const action = r === 'read' ? (t.every((x) => x.seen) ? 'unread' : 'read') : r === 'flag' ? (t.every((x) => x.flagged) ? 'unstar' : 'star') : r;
+  await act_(t, action);
+  if (S.selected.size) { S.selected.clear(); renderBulk(); renderList(); }
+  renderRibbon();
+});
 $('#bulk').addEventListener('click', async (e) => {
   const act = e.target.dataset && e.target.dataset.bulk;
   if (!act) return;
@@ -401,6 +495,7 @@ function closeReader() {
   $('#rFrame').srcdoc = '';
   document.body.classList.remove('show-read');
   document.querySelectorAll('.row.on').forEach((r) => r.classList.remove('on'));
+  renderRibbon();
 }
 $('#backBtn').onclick = closeReader;
 
@@ -438,11 +533,16 @@ async function openMessage(item) {
   }
 }
 
-function setAvatar(a) {
-  const av = $('#rAvatar');
-  av.textContent = initials(a);
-  av.style.background = 'hsl(' + hue(a && a.email) + ' 55% 45%)';
+// Pastel circle with initials, coloured by address.
+function paintAvatar(el, a) {
+  const hh = hue(a && a.email);
+  el.textContent = initials(a);
+  el.style.background = 'hsl(' + hh + ' 62% 86%)';
+  el.style.color = 'hsl(' + hh + ' 55% 28%)';
+  return el;
 }
+const avatarEl = (a, cls) => paintAvatar(h('div', { class: cls, 'aria-hidden': 'true' }), a);
+const setAvatar = (a) => paintAvatar($('#rAvatar'), a);
 
 const hasRemote = (html) => /(src|background)\s*=\s*["']?\s*(https?:)?\/\//i.test(html) || /url\(\s*["']?\s*(https?:)?\/\//i.test(html);
 
@@ -470,20 +570,22 @@ function renderMessage(m) {
   const item = m.listItem;
   const f = (S.view.acct === 'all' ? S.view.folder : (S.folders[m.acct] || []).find((x) => x.raw === m.folder)?.special) || '';
   const special = f.replace('@', '');
-  const A = (label, fn, cls) => h('button', { class: cls || '', onclick: fn }, label);
+  // Reply / Reply all / Forward as icons beside the sender (like Outlook); the rest only show on phones, where there's no ribbon.
+  const A = (icon, label, fn, cls) => h('button', { class: 'ra ' + (cls || ''), title: label, 'aria-label': label, onclick: fn }, ic(icon), h('span', {}, label));
   const acts = [
-    A('↩ Reply', () => compose('reply', m)),
-    A('↩↩ All', () => compose('all', m)),
-    A('↪ Forward', () => compose('forward', m)),
+    A('reply', 'Reply', () => compose('reply', m), 'ra-main'),
+    A('replyAll', 'Reply all', () => compose('all', m), 'ra-main'),
+    A('forward', 'Forward', () => compose('forward', m), 'ra-main'),
   ];
-  if (special === 'trash' || special === 'junk') acts.push(A('📥 Move to inbox', () => act_([item], 'inbox')));
-  if (special !== 'archive' && special !== 'all' && special !== 'trash') acts.push(A('🗄 Archive', () => act_([item], 'archive')));
-  acts.push(A(special === 'trash' ? '🗑 Delete forever' : '🗑 Delete', () => act_([item], 'delete'), 'danger'));
-  if (special !== 'junk' && special !== 'trash') acts.push(A('⚠ Spam', () => act_([item], 'spam')));
-  acts.push(A('Unread', () => { act_([item], 'unread'); closeReader(); }));
-  acts.push(A(item.flagged ? '★ Unstar' : '☆ Star', () => { act_([item], item.flagged ? 'unstar' : 'star').then(() => renderMessage(m)); }));
-  if (m.unsub) acts.push(A('🚫 Unsubscribe', () => unsubscribe(m.acct, m.folder, m.uid, m.unsub, who(m.from))));
+  if (special === 'trash' || special === 'junk') acts.push(A('inbox', 'Move to inbox', () => act_([item], 'inbox'), 'ra-main'));
+  if (special !== 'archive' && special !== 'all' && special !== 'trash') acts.push(A('archive', 'Archive', () => act_([item], 'archive'), 'ra-extra'));
+  acts.push(A('trash', special === 'trash' ? 'Delete forever' : 'Delete', () => act_([item], 'delete'), 'ra-extra danger'));
+  if (special !== 'junk' && special !== 'trash') acts.push(A('report', 'Report junk', () => act_([item], 'spam'), 'ra-extra'));
+  acts.push(A('read', 'Mark unread', () => { act_([item], 'unread'); closeReader(); }, 'ra-extra'));
+  acts.push(A('flag', item.flagged ? 'Unflag' : 'Flag', () => { act_([item], item.flagged ? 'unstar' : 'star').then(() => renderMessage(m)); }, 'ra-extra'));
+  if (m.unsub) acts.push(A('unsub', 'Unsubscribe', () => unsubscribe(m.acct, m.folder, m.uid, m.unsub, who(m.from)), 'ra-extra'));
   $('#readActions').replaceChildren(...acts);
+  renderRibbon();
 
   $('#rAtts').replaceChildren(...(m.attachments || []).map((a) =>
     h('a', { href: '#', onclick: (e) => { e.preventDefault(); download(m, a, e.currentTarget); } },
