@@ -256,14 +256,14 @@ function renderNav() {
     for (const p of usedProviders()) for (const a of S.accounts.filter((x) => group(x).id === p.id)) {
       if (a === S.accounts.find((x) => group(x).id === p.id)) nav.append(h('div', { class: 'sec' }, h('span', { class: 'pbadge', style: 'background:' + p.color }, p.label)));
       nav.append(h('div', { class: 'sec acct', title: a.email, onclick: () => toggleAcct(a) },
-        ic(S.open[a.id] ? 'chevD' : 'chevR', 14), h('span', { class: 'lbl' }, a.email.split('@')[0]), h('span', { class: 'dot', style: 'background:' + a.color })));
+        ic(S.open[a.id] ? 'chevD' : 'chevR', 14), h('span', { class: 'lbl nick', title: 'Click to rename', onclick: (e) => { e.stopPropagation(); renameAcct(a, e.currentTarget); } }, acctLabel(a)), h('span', { class: 'dot', style: 'background:' + a.color })));
       if (S.open[a.id]) {
         const sub = h('div', { class: 'sub' });
         const fl = S.folders[a.id];
         if (!fl) sub.append(h('div', { class: 'muted small', style: 'padding:4px 10px' }, h('span', { class: 'spin' }), ' Loading folders'));
         else for (const f of fl) {
           sub.append(navItem(ICONS[f.special] || 'folder', f.name, mail && v.acct === a.id && v.folder === f.raw,
-            () => openView({ acct: a.id, folder: f.raw, title: f.name + ' · ' + a.email.split('@')[0] })));
+            () => openView({ acct: a.id, folder: f.raw, title: f.name + ' · ' + acctLabel(a) })));
         }
         nav.append(sub);
       }
@@ -274,6 +274,31 @@ function renderNav() {
   nav.append(navItem('settings', 'Settings', S.mode === 'settings', () => showSettings(false)));
 }
 
+// The account's label: your nickname if you've set one, otherwise its address.
+const acctLabel = (a) => a.nickname || a.email;
+// Click the name in the folder pane to rename it in place. Enter saves, Esc cancels, empty goes back to the address.
+function renameAcct(a, span) {
+  const inp = h('input', { class: 'nick-input', value: a.nickname || '', placeholder: a.email, maxlength: '40', 'aria-label': 'Nickname for ' + a.email });
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    const v = inp.value.replace(/\s+/g, ' ').trim();
+    if (save && v !== (a.nickname || '')) {
+      const old = a.nickname;
+      a.nickname = v;
+      renderNav();
+      try { await api('accounts/nickname', { id: a.id, nickname: v }); toast(v ? 'Renamed to ' + v : 'Showing the address again'); }
+      catch (e) { a.nickname = old; renderNav(); toast(e.message, true); }
+    } else renderNav();
+  };
+  inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') finish(false); };
+  inp.onblur = () => finish(true);
+  inp.onclick = (e) => e.stopPropagation();
+  span.replaceWith(inp);
+  inp.focus();
+  inp.select();
+}
 async function toggleAcct(a) {
   S.open[a.id] = !S.open[a.id];
   renderNav();

@@ -21,6 +21,8 @@ create table if not exists public.mail_accounts (
 alter table public.mail_accounts add column if not exists burner boolean not null default false;
 -- How it logs in: 'password' (app password in Vault) or 'google' / 'microsoft' (OAuth refresh token in Vault).
 alter table public.mail_accounts add column if not exists auth text not null default 'password' check (auth in ('password', 'google', 'microsoft'));
+-- Your own name for the account, shown in the folder pane (empty = show the address).
+alter table public.mail_accounts add column if not exists nickname text not null default '' check (length(nickname) <= 40);
 create index if not exists mail_accounts_user on public.mail_accounts (user_id);
 alter table public.mail_accounts enable row level security;
 alter table public.mail_accounts force row level security;

@@ -369,3 +369,9 @@ details summary { cursor: pointer; color: var(--muted); margin-top: 12px; }
 }
 @media (min-width: 821px) { .bulk .only-narrow { display: none !important; } }
 @media (max-width: 820px) { .bulk > button[data-bulk="clear"]:not(.bulk-x) { display: none; } }
+
+/* account nicknames: click the name to rename it */
+nav .acct .nick { cursor: text; border-radius: 3px; padding: 0 2px; flex: 0 1 auto; }
+nav .acct .nick:hover { background: var(--hover); text-decoration: underline dotted; }
+nav .acct .dot { margin-left: auto; }
+.nick-input { flex: 1; min-width: 0; padding: 2px 6px; font-weight: 600; font-size: 14px; border: 1px solid var(--brand) !important; }

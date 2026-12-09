@@ -679,10 +679,10 @@ async function oauthFinish(admin: SupabaseClient, uid: string, accts: Omit<FullA
 }
 
 // ---------------------------------------------------------------- accounts
-interface FullAcct { id: string; burner: boolean; auth: string; authErr?: string; token?: (scope: string) => Promise<string>; email: string; name: string; imap_host: string; imap_port: number; smtp_host: string; smtp_port: number; username: string; secret_id: string; color: string; password: string }
+interface FullAcct { id: string; burner: boolean; nickname: string; auth: string; authErr?: string; token?: (scope: string) => Promise<string>; email: string; name: string; imap_host: string; imap_port: number; smtp_host: string; smtp_port: number; username: string; secret_id: string; color: string; password: string }
 
 async function loadAccounts(admin: SupabaseClient, uid: string): Promise<Omit<FullAcct, "password">[]> {
-  const { data, error } = await admin.from("mail_accounts").select("id,email,name,imap_host,imap_port,smtp_host,smtp_port,username,secret_id,color,burner,auth").eq("user_id", uid).order("created_at");
+  const { data, error } = await admin.from("mail_accounts").select("id,email,name,imap_host,imap_port,smtp_host,smtp_port,username,secret_id,color,burner,auth,nickname").eq("user_id", uid).order("created_at");
   if (error) throw error;
   return data ?? [];
 }
@@ -891,6 +891,15 @@ async function route(b: any, uid: string, admin: SupabaseClient): Promise<unknow
       const res = old ? await admin.from("mail_accounts").update(row).eq("id", old.id).eq("user_id", uid) : await admin.from("mail_accounts").insert(row);
       if (res.error) throw res.error;
       return { ok: true };
+    }
+
+    case "accounts/nickname": {
+      const a = accts.find((x) => x.id === str("id"));
+      if (!a) throw new HttpErr(404, "That account isn't set up");
+      const nickname = str("nickname").replace(/\s+/g, " ").trim().slice(0, 40);
+      const { error } = await admin.from("mail_accounts").update({ nickname }).eq("id", a.id).eq("user_id", uid);
+      if (error) throw error;
+      return { ok: true, nickname };
     }
 
     case "accounts/burner": {
