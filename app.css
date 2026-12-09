@@ -409,3 +409,12 @@ nav .acct .nick { user-select: none; -webkit-user-select: none; touch-action: ma
 /* the "select all" box beside the folder title only appears once you're selecting */
 .list-head #selAll { display: none; }
 body.selecting .list-head #selAll { display: block; }
+
+/* select-all: same round check as the email circles, lined up with them */
+.list-head { padding-left: 11px; }
+.list-head #selAll { appearance: none; -webkit-appearance: none; width: 22px; height: 22px; margin: 0; border-radius: 50%; flex: none;
+  border: 1.5px solid var(--muted); background: var(--panel); cursor: pointer; place-items: center; }
+body.selecting .list-head #selAll { display: grid; }
+.list-head #selAll:checked, .list-head #selAll:indeterminate { background: var(--brand); border-color: var(--brand); }
+.list-head #selAll:checked::after { content: ""; width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+.list-head #selAll:indeterminate::after { content: ""; width: 10px; height: 2px; background: #fff; border-radius: 1px; }
