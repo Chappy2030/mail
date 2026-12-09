@@ -1,25 +1,26 @@
 /* ChappyMail — laid out like a modern web mail client (Outlook-style): blue top bar, ribbon,
    folder pane, message list and reading pane as white panels on a grey background. */
 :root {
-  --brand: #0f6cbd; --brand-hover: #115ea3; --brand-press: #0c3b5e; --brand-soft: #ebf3fc; --brand-text: #0f6cbd;
-  --bg: #f0f0f0; --panel: #fff; --panel2: #f5f5f5; --line: #e0e0e0; --line2: #d1d1d1;
-  --text: #242424; --muted: #616161; --hover: #f5f5f5; --sel: #cfe4fa; --sel-hover: #bdd9f5;
-  --danger: #c50f1f; --flag-bg: #fdf6d8; --flag: #c50f1f; --unread: #242424; --top: #0f6cbd; --top-text: #fff;
-  --search-bg: #fff; --shadow: 0 1px 2px rgba(0,0,0,.12), 0 0 2px rgba(0,0,0,.08);
+  --brand: #1f5eff; --brand-hover: #1a4fd9; --brand-press: #123ba6; --brand-soft: #eef3ff; --brand-text: #1f5eff;
+  --bg: #f6f8fc; --panel: #fff; --panel2: #f1f4f9; --line: #e4e8f0; --line2: #d3d9e4;
+  --text: #0b1324; --muted: #5f6b80; --hover: #f1f4f9; --sel: #dbe5ff; --sel-hover: #c8d7ff;
+  --danger: #c50f1f; --flag-bg: #fdf6d8; --flag: #c50f1f; --unread: #0b1324; --top: #0b1a3a; --top-text: #fff;
+  --search-bg: #fff; --shadow: 0 1px 2px #0b13240d, 0 10px 30px #0b132412;
   --accent: var(--brand); --accent2: var(--brand-hover);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --brand: #479ef5; --brand-hover: #62abf5; --brand-press: #2886de; --brand-soft: #082338; --brand-text: #479ef5;
-    --bg: #141414; --panel: #292929; --panel2: #1f1f1f; --line: #3d3d3d; --line2: #525252;
-    --text: #fff; --muted: #adadad; --hover: #333; --sel: #0e4775; --sel-hover: #115ea3;
-    --flag-bg: #463f1a; --flag: #f1707b; --unread: #fff; --top: #0a0a0a; --top-text: #fff; --search-bg: #292929;
+    --brand: #5b86ff; --brand-hover: #7a9cff; --brand-press: #3d6af0; --brand-soft: #16224a; --brand-text: #8fb2ff;
+    --bg: #0a1020; --panel: #111a2e; --panel2: #17223a; --line: #24314b; --line2: #33436a;
+    --text: #eef2f9; --muted: #9aa6bb; --hover: #17223a; --sel: #2a3d70; --sel-hover: #34498a;
+    --flag-bg: #463f1a; --flag: #f1707b; --unread: #eef2f9; --top: #060b17; --top-text: #fff; --search-bg: #17223a;
     --shadow: 0 1px 2px rgba(0,0,0,.5);
   }
 }
+@font-face { font-family: "Hanken Grotesk"; font-style: normal; font-weight: 300 700; font-display: swap; src: url(fonts/hanken-grotesk-latin.woff2) format("woff2"); }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-  font: 14px/20px "Segoe UI", "Segoe UI Web (West European)", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", sans-serif; }
+  font: 14px/20px "Hanken Grotesk", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", sans-serif; }
 [hidden] { display: none !important; }
 svg.i { flex: none; display: block; }
 button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line2); border-radius: 4px;
