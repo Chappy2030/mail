@@ -31,6 +31,8 @@ const ICON = {
   chevD: '<path d="m5 8 5 5 5-5"/>',
   attach: '<path d="m14.5 9.5-5.3 5.3a3 3 0 0 1-4.2-4.2l6.2-6.2a2 2 0 0 1 2.8 2.8l-6 6a1 1 0 0 1-1.4-1.4l5.2-5.2"/>',
   star: '<path d="m10 2.8 2.2 4.6 5 .6-3.7 3.5 1 5L10 14l-4.5 2.5 1-5L2.8 8l5-.6z"/>',
+  mailTab: '<rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="m3 5.5 7 5.5 7-5.5"/>',
+  more: '<circle cx="5" cy="10" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="15" cy="10" r=".9"/>',
   readBig: '<rect x="2.5" y="4.5" width="15" height="11" rx="1.5"/><path d="m3 5.5 7 5 7-5"/>',
 };
 function ic(name, size) {
@@ -284,8 +286,25 @@ async function toggleAcct(a) {
 const narrow = () => matchMedia('(max-width: 820px)').matches;
 $('#menuBtn').onclick = () => document.body.classList.toggle(narrow() ? 'show-side' : 'side-off');
 $('#settingsBtn').onclick = () => showSettings(false);
-$('#meBtn').onclick = () => showSettings(false);
+// On phones your picture opens the folder drawer, like the Outlook app; on computers it opens Settings.
+$('#meBtn').onclick = () => (narrow() ? document.body.classList.add('show-side') : showSettings(false));
 $('#fab').onclick = () => compose(null, null);
+function phoneSearch(on) {
+  document.body.classList.toggle('m-search', on);
+  if (on) $('#search').focus();
+  else if (S.q) { S.q = ''; $('#search').value = ''; load(false); }
+}
+$('#mSearchBtn').onclick = () => phoneSearch(!document.body.classList.contains('m-search'));
+$('#tabbar').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tab]');
+  if (!b) return;
+  const t = b.dataset.tab;
+  if (t === 'cleanup') return showCleanup();
+  if (t === 'settings') return showSettings(false);
+  if (S.mode !== 'mail') openView({ acct: 'all', folder: '@inbox', title: 'Inbox' });
+  if (t === 'search') phoneSearch(true);
+  else { phoneSearch(false); $('#list').scrollTop = 0; }
+});
 $('#scrim').onclick = () => document.body.classList.remove('show-side');
 
 // ---------- message list ----------
@@ -296,6 +315,9 @@ function setMode(mode) {
   $('#wide').hidden = !wide;
   $('#listPane').hidden = wide;
   $('#readPane').hidden = wide;
+  $('#mTitle').textContent = mode === 'settings' ? 'Settings' : mode === 'cleanup' ? 'Clean up' : $('#listTitle').textContent;
+  for (const b of document.querySelectorAll('#tabbar [data-tab]')) b.classList.toggle('on', b.dataset.tab === (mode === 'mail' ? 'mail' : mode));
+  if (wide) document.body.classList.remove('m-search');
   renderNav();
 }
 
@@ -303,8 +325,8 @@ function openView(v) {
   S.view = v;
   S.q = '';
   $('#search').value = '';
-  setMode('mail');
   $('#listTitle').textContent = v.title;
+  setMode('mail');
   closeReader();
   load(false);
 }
@@ -515,6 +537,8 @@ async function openMessage(item) {
   $('#rDate').textContent = fmtDate(item.date, true);
   setAvatar(item.from);
   $('#readActions').replaceChildren();
+  $('#rTopActs').replaceChildren();
+  $('#rReplyBar').replaceChildren();
   $('#rAtts').replaceChildren();
   $('#imgBar').hidden = true;
   $('#rFrame').srcdoc = '<p style="font:14px system-ui;color:#888;padding:16px">Loading…</p>';
@@ -585,6 +609,19 @@ function renderMessage(m) {
   acts.push(A('flag', item.flagged ? 'Unflag' : 'Flag', () => { act_([item], item.flagged ? 'unstar' : 'star').then(() => renderMessage(m)); }, 'ra-extra'));
   if (m.unsub) acts.push(A('unsub', 'Unsubscribe', () => unsubscribe(m.acct, m.folder, m.uid, m.unsub, who(m.from)), 'ra-extra'));
   $('#readActions').replaceChildren(...acts);
+  // Phone layout: action icons along the top, big reply buttons along the bottom.
+  const P = (icon, label, fn, cls) => h('button', { class: cls || '', title: label, 'aria-label': label, onclick: fn }, ic(icon, 22));
+  const top = [];
+  if (special === 'trash' || special === 'junk') top.push(P('inbox', 'Move to inbox', () => act_([item], 'inbox')));
+  if (special !== 'archive' && special !== 'all' && special !== 'trash') top.push(P('archive', 'Archive', () => act_([item], 'archive')));
+  top.push(P('trash', special === 'trash' ? 'Delete forever' : 'Delete', () => act_([item], 'delete')));
+  top.push(P('flag', item.flagged ? 'Unflag' : 'Flag', () => { act_([item], item.flagged ? 'unstar' : 'star').then(() => renderMessage(m)); }, item.flagged ? 'on' : ''));
+  top.push(P('read', 'Mark unread', () => { act_([item], 'unread'); closeReader(); }));
+  if (special !== 'junk' && special !== 'trash') top.push(P('report', 'Report junk', () => act_([item], 'spam')));
+  if (m.unsub) top.push(P('unsub', 'Unsubscribe', () => unsubscribe(m.acct, m.folder, m.uid, m.unsub, who(m.from))));
+  $('#rTopActs').replaceChildren(...top);
+  const R = (icon, label, kind) => h('button', { onclick: () => compose(kind, m) }, ic(icon, 20), h('span', {}, label));
+  $('#rReplyBar').replaceChildren(R('reply', 'Reply', 'reply'), R('replyAll', 'Reply all', 'all'), R('forward', 'Forward', 'forward'));
   renderRibbon();
 
   $('#rAtts').replaceChildren(...(m.attachments || []).map((a) =>

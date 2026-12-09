@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0f6cbd">
-<link rel="stylesheet" href="app.css?v=202612081749">
+<link rel="stylesheet" href="app.css?v=202612081754">
 </head>
 <body>
 
@@ -35,8 +35,10 @@
   <header id="topbar">
     <button class="tb-btn" id="menuBtn" aria-label="Show or hide folders" data-ic="menu"></button>
     <div class="tb-brand"><img src="icon.svg" alt="" width="22" height="22"><span>ChappyMail</span></div>
+    <h1 id="mTitle" class="m-title only-narrow">Inbox</h1>
     <form id="searchForm" class="tb-search" role="search"><span class="tb-sic" data-ic="search"></span><input id="search" type="search" placeholder="Search" aria-label="Search mail"></form>
     <div class="tb-right">
+      <button class="tb-btn only-narrow" id="mSearchBtn" title="Search" aria-label="Search" data-ic="search"></button>
       <button class="tb-btn" id="refreshBtn" title="Refresh" aria-label="Refresh" data-ic="refresh"></button>
       <button class="tb-btn" id="settingsBtn" title="Settings" aria-label="Settings" data-ic="settings"></button>
       <button class="tb-me" id="meBtn" title="Your account"></button>
@@ -100,18 +102,26 @@
         </div>
         <div id="imgBar" class="notice" hidden>Pictures are hidden to stop senders tracking you. <button id="loadImgBtn">Show pictures</button></div>
       </div>
+      <div id="rTopActs" class="r-top-acts only-narrow"></div>
       <iframe id="rFrame" title="Email" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
       <div id="rAtts" class="atts"></div>
+      <div id="rReplyBar" class="reply-bar only-narrow"></div>
     </article>
   </section>
 
   <section id="wide" hidden></section>
   <button id="fab" class="fab only-narrow" aria-label="New mail" data-ic="compose"></button>
+  <nav id="tabbar" class="tabbar only-narrow" aria-label="Sections">
+    <button data-tab="mail" data-ic="mailTab">Mail</button>
+    <button data-tab="search" data-ic="search">Search</button>
+    <button data-tab="cleanup" data-ic="sweep">Clean up</button>
+    <button data-tab="settings" data-ic="settings">Settings</button>
+  </nav>
 </div>
 
 <div id="modal" class="modal" hidden></div>
 <div id="toast" class="toast" role="status"></div>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="app.js?v=202612081749"></script>
+<script src="app.js?v=202612081754"></script>
 </body>
 </html>
