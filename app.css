@@ -433,3 +433,5 @@ body.selecting .list-head #selAll { display: grid; }
 
 /* each email's tag in the top right: which account it came from */
 .acct-tag { max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+
+@media (prefers-color-scheme: dark) { #rFrame { background: var(--panel); } }

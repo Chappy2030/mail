@@ -976,13 +976,18 @@ async function route(b: any, uid: string, admin: SupabaseClient): Promise<unknow
       const uidN = +str("uid");
       return useImap(a, async (m) => {
         const folder = await resolve(m, str("folder"));
-        const raw = await rawMessage(m, folder, uidN);
-        const fr = await m.fetch(true, String(uidN), "(UID FLAGS)");
-        const fl = fr.length ? flagsOf(fr[0]) : [];
-        if (!fl.includes("\\seen")) await m.store([uidN], "+FLAGS.SILENT", "\\Seen");
+        // One round trip for the body and its flags. "peek" (used when the app gets a message ready ahead of
+        // a click) leaves it unread; otherwise it's marked read while the message is being parsed.
+        await m.ensure(folder);
+        const fr = await m.fetch(true, String(uidN), "(UID FLAGS BODY.PEEK[])");
+        if (!fr.length) throw new HttpErr(404, "That message is gone (moved or deleted)");
+        const raw = typeof fr[0]["BODY["] === "string" ? fr[0]["BODY["] as string : "";
+        const fl = flagsOf(fr[0]);
+        const marking = b.peek === true || fl.includes("\\seen") ? null : m.store([uidN], "+FLAGS.SILENT", "\\Seen");
         const root = parseMime(raw);
         const v = view(root);
         const hh = root.headers;
+        if (marking) await marking;
         return {
           acct: a.id, folder, uid: uidN,
           from: addrs(H(hh, "From"))[0] ?? null, replyTo: addrs(H(hh, "Reply-To")), to: addrs(H(hh, "To")), cc: addrs(H(hh, "Cc")),

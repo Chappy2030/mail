@@ -442,6 +442,7 @@ function renderList() {
   const list = $('#list');
   renderTabs();
   const items = visible();
+  if (items.length) warmUp();
   if (!items.length) {
     const which = S.prov && S.prov !== 'all' && S.view.acct === 'all' ? ' in ' + ([...PROVIDERS, OTHER, BURNER].find((p) => p.id === S.prov) || OTHER).label : '';
     list.replaceChildren(h('div', { class: 'empty' }, S.q ? 'Nothing matches that search.' : 'Nothing here' + which + '. 🎉'),
@@ -465,7 +466,7 @@ function renderList() {
     // Quick actions that appear when you hover a row, like Outlook's.
     const qa = (icon, title, action) => h('button', { class: 'qa-btn', title, 'aria-label': title, onclick: (e) => { e.stopPropagation(); act_([m], action()); } }, ic(icon, 16));
     return h('div', { class: 'row' + (m.seen ? '' : ' unread') + (m.flagged ? ' flagged' : '') + (S.selected.has(k) ? ' picked' : '') + (S.current && key(S.current) === k ? ' on' : ''),
-      role: 'listitem', 'data-k': k,
+      role: 'listitem', 'data-k': k, ...hoverPrefetch(m),
       onclick: () => { if (S.selected.size) toggle(); else openMessage(m); } },
       h('div', { class: 'pick', onclick: (e) => { e.stopPropagation(); toggle(); } }, avatarEl(person, 'av'), cb),
       h('div', { class: 'body' },
@@ -594,6 +595,35 @@ function closeReader() {
 }
 $('#backBtn').onclick = closeReader;
 
+// Opening an email: messages are fetched ahead of the click (when you point at or touch a row, and the top few
+// after the list loads) and kept for the session, so most opens are instant. Fetching ahead leaves the mail unread;
+// it is marked read when you actually open it.
+const MSG = new Map(), PRE = new Map();
+const msgPath = (it) => 'message?acct=' + it.acct + '&folder=' + encodeURIComponent(it.folder) + '&uid=' + it.uid;
+function prefetch(it) {
+  const k = key(it);
+  if (MSG.has(k) || PRE.has(k)) return PRE.get(k);
+  const p = api(msgPath(it), { peek: true }).then((m) => {
+    MSG.set(k, m);
+    if (MSG.size > 40) MSG.delete(MSG.keys().next().value);
+    return m;
+  }).finally(() => PRE.delete(k));
+  p.catch(() => {});
+  PRE.set(k, p);
+  return p;
+}
+let warmTimer = 0;
+function warmUp() {
+  clearTimeout(warmTimer);
+  warmTimer = setTimeout(async () => {
+    if (S.mode !== 'mail' || S.selected.size || document.hidden) return;
+    for (const it of visible().slice(0, 3)) {
+      if (MSG.has(key(it))) continue;
+      try { await prefetch(it); } catch { /* it will load when clicked */ }
+    }
+  }, 400);
+}
+const hoverPrefetch = (it) => { let t = 0; return { onpointerenter: (e) => { if (e.pointerType === 'mouse') t = setTimeout(() => prefetch(it), 120); }, onpointerleave: () => clearTimeout(t), onpointerdown: () => prefetch(it) }; };
 let openSeq = 0;
 async function openMessage(item) {
   const seq = ++openSeq;
@@ -614,9 +644,17 @@ async function openMessage(item) {
   $('#rReplyBar').replaceChildren();
   $('#rAtts').replaceChildren();
   $('#imgBar').hidden = true;
-  $('#rFrame').srcdoc = '<p style="font:14px system-ui;color:#888;padding:16px">Loading…</p>';
+  const k = key(item), wasUnread = !item.seen;
+  let m = MSG.get(k);
+  if (!m) $('#rFrame').srcdoc = '<p style="font:14px system-ui;color:#888;padding:16px">Loading…</p>';
   try {
-    const m = await api('message?acct=' + item.acct + '&folder=' + encodeURIComponent(item.folder) + '&uid=' + item.uid);
+    if (!m && PRE.has(k)) m = await PRE.get(k).catch(() => null);
+    if (m) { if (wasUnread) api('action', { action: 'read', items: [{ acct: item.acct, folder: item.folder, uid: item.uid }] }).catch(() => {}); }
+    else {
+      m = await api(msgPath(item));
+      MSG.set(k, m);
+    }
+    m = Object.assign({}, m);
     if (seq !== openSeq) return;
     m.listItem = item;
     m.date = item.date;
@@ -721,9 +759,17 @@ const hasRemote = (html) => /(src|background)\s*=\s*["']?\s*(https?:)?\/\//i.tes
 function frameDoc(m) {
   const img = S.showImages ? ' https: http:' : '';
   const csp = "default-src 'none'; style-src 'unsafe-inline'" + (S.showImages ? ' https:' : '') + '; img-src data:' + img + '; font-src data:' + img;
+  // Dark mode: plain text gets dark colours; HTML mail (which brings its own white background and colours) is
+  // inverted as a whole, with pictures flipped back so photos and logos look normal.
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const base = dark && !m.html
+    ? 'html{background:#292929;color:#f0f0f0}a{color:#6cb8ff}blockquote{color:#bbb!important;border-left-color:#666!important}'
+    : dark
+      ? 'html{background:#d6d6d6;color:#1b1e25;filter:invert(1) hue-rotate(180deg)}img,video,picture,canvas,svg{filter:invert(1) hue-rotate(180deg)}'
+      : 'html{background:#fff;color:#1b1e25}';
   const head = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + csp + '">' +
     '<meta name="referrer" content="no-referrer"><base target="_blank">' +
-    '<style>html{background:#fff;color:#1b1e25}body{margin:16px;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-wrap:anywhere}' +
+    '<style>' + base + 'body{margin:16px;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-wrap:anywhere}' +
     'img{max-width:100%;height:auto}pre.cm{white-space:pre-wrap;font:inherit;margin:0}blockquote{margin:0 0 0 8px;padding-left:10px;border-left:3px solid #ccc;color:#555}</style></head><body>';
   if (m.html) return head + m.html;
   const text = esc(m.text || '(This email has no text.)').replace(/\bhttps?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]/g, (u) => '<a href="' + u + '">' + u + '</a>');
