@@ -64,6 +64,7 @@ class Imap {
 
   static async open(host: string, port: number, user: string, pass: string, oauth = false): Promise<Imap> {
     if (port !== 993) throw new ImapErr("Reading mail needs the encrypted IMAP port 993", true);
+    if (!oauth) await assertPublicHost(host);
     const m = new Imap();
     try {
       m.conn = await withTimeout(Deno.connectTls({ hostname: host, port }), 15000, "Couldn't reach " + host);
@@ -465,7 +466,7 @@ function view(root: Part): View {
   const v: View = { html: null, text: null, atts: [], cids: {} };
   walk(root, v);
   if (v.html) {
-    v.html = v.html.replace(/<meta[^>]+http-equiv\s*=\s*["']?refresh[^>]*>/gi, "");
+    v.html = v.html.replace(/<meta\b[^>]*>/gi, ""); // no meta tags at all: stops auto-redirects and sneaky refresh tricks
     v.html = v.html.replace(/(src|background)\s*=\s*(["'])cid:([^"']+)\2/gi, (m, attr, _q, id) => {
       const part = v.cids[id.trim().toLowerCase()];
       if (!part) return m;
@@ -543,6 +544,7 @@ function buildMessage(from: Addr, to: Addr[], cc: Addr[], subject: string, text:
 // ---------------------------------------------------------------- SMTP
 async function smtpSession(host: string, port: number, user: string, pass: string, fn?: (cmd: (c: string, code: number) => Promise<string>, raw: (s: string) => Promise<void>, expect: (code: number) => Promise<string>) => Promise<void>, oauth = false) {
   if (port !== 465) throw new HttpErr(400, host + " only accepts mail on port 587, which ChappyMail's server isn't allowed to use. Send this one from the provider's own app.");
+  await assertPublicHost(host);
   const conn = await withTimeout(Deno.connectTls({ hostname: host, port }), 15000, "Couldn't reach " + host);
   let buf = "";
   const readLine = async () => {
@@ -846,6 +848,50 @@ function publicHost(host: string): boolean {
   return true;
 }
 
+
+// Is this IP address one that only exists inside a private network?
+function privateIp(ip: string): boolean {
+  const s = ip.toLowerCase();
+  if (s.includes(":")) {
+    const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(s);
+    if (m) return privateIp(m[1]);
+    return s === "::" || s === "::1" || /^f[cd]/.test(s) || /^fe[89ab]/.test(s) || s.startsWith("ff");
+  }
+  const v = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(s);
+  if (!v) return true;
+  const [a, b] = [+v[1], +v[2]];
+  return a === 10 || a === 127 || a === 0 || a >= 224 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+}
+
+// Only real, public internet names, and only if they really point at public addresses (names are looked up
+// here, so a name that secretly points at 127.0.0.1 or 10.x.x.x is refused too).
+const hostOk = new Map<string, number>();
+async function assertPublicHost(host: string): Promise<void> {
+  const h = host.trim().toLowerCase();
+  if (hostOk.get(h) && hostOk.get(h)! > Date.now()) return;
+  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(h) || /^[\d.]+$/.test(h) || !publicHost(h) || !/[a-z]/.test(h.split(".").pop()!)) {
+    throw new HttpErr(400, "That server name isn't allowed. Use the provider's normal mail server name.");
+  }
+  let ips: string[] = [];
+  try {
+    const [a, aaaa] = await Promise.all([Deno.resolveDns(h, "A").catch(() => [] as string[]), Deno.resolveDns(h, "AAAA").catch(() => [] as string[])]);
+    ips = [...a, ...aaaa];
+  } catch { ips = []; }
+  if (ips.some(privateIp)) throw new HttpErr(400, "That server name points at a private address, so it isn't allowed.");
+  hostOk.set(h, Date.now() + 5 * 60_000);
+}
+
+// Per-user speed limits, so a stolen login can't flood the server or spam from your accounts. (Counted per server
+// instance, so it's a safety net rather than an exact meter.)
+const hits = new Map<string, number[]>();
+function throttle(uid: string, bucket: string, max: number, perMs: number) {
+  const k = uid + "|" + bucket, now = Date.now();
+  const list = (hits.get(k) ?? []).filter((t) => now - t < perMs);
+  if (list.length >= max) throw new HttpErr(429, "Slow down a little. Try again in a minute.");
+  list.push(now);
+  hits.set(k, list);
+  if (hits.size > 2000) for (const [key, v] of hits) if (!v.length || now - v[v.length - 1] > 3_600_000) hits.delete(key);
+}
 const ADDR_OK = /^[^@\s<>,]+@[^@\s<>,]+\.[^@\s<>,]+$/;
 
 // ---------------------------------------------------------------- routes
@@ -873,6 +919,7 @@ async function route(b: any, uid: string, admin: SupabaseClient): Promise<unknow
       return oauthFinish(admin, uid, accts, str("code"), str("state"));
 
     case "accounts/save": {
+      throttle(uid, "save", 10, 3_600_000);
       const email = str("email").trim(), pass = str("password").replace(/\s/g, "");
       const imapHost = str("imapHost").trim(), smtpHost = str("smtpHost").trim();
       const imapPort = +str("imapPort") || 993, smtpPort = +str("smtpPort") || 465;
@@ -1026,6 +1073,7 @@ async function route(b: any, uid: string, admin: SupabaseClient): Promise<unknow
     }
 
     case "send": {
+      throttle(uid, "send", 40, 3_600_000);
       const a = await one(str("acct"));
       const to = addrs(str("to")), cc = addrs(str("cc")), bcc = addrs(str("bcc"));
       if (!to.length && !cc.length && !bcc.length) throw new HttpErr(400, "Add someone to send it to");
@@ -1095,6 +1143,7 @@ async function route(b: any, uid: string, admin: SupabaseClient): Promise<unknow
       if (info.kind === "oneclick") {
         const u = new URL(info.url);
         if (u.protocol !== "https:" || !publicHost(u.hostname)) throw new HttpErr(400, "Refusing that unsubscribe address");
+        try { await assertPublicHost(u.hostname); } catch { throw new HttpErr(400, "Refusing that unsubscribe address"); }
         const r = await fetch(u, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "ChappyMail" },
           body: "List-Unsubscribe=One-Click", signal: AbortSignal.timeout(15000) });
         if (r.status >= 400) throw new HttpErr(502, "The sender's unsubscribe server said no (" + r.status + ")");
@@ -1151,13 +1200,17 @@ Deno.serve(async (req) => {
   const { data: { user }, error: ue } = await userDb.auth.getUser(jwt);
   if (ue || !user) return json({ error: "Please sign in" }, 401);
 
-  // Same rule as the database: once 2-step is on, only 2-step sessions get in.
-  const { data: f } = await admin.auth.admin.mfa.listFactors({ userId: user.id });
-  const enrolled = (f?.factors ?? []).some((x: any) => x.status === "verified");
-  if (enrolled && claimsOf(jwt).aal !== "aal2") return json({ error: "mfa_required" }, 403);
-
+  // Cheapest check first: only people on the allowlist get any further.
   const { data: allowed } = await admin.from("mail_allowed").select("user_id").eq("user_id", user.id).maybeSingle();
   if (!allowed) return json({ error: "This account isn't allowed to use ChappyMail." }, 403);
+
+  // 2-step sign-in is required. No verified authenticator app = no access, and a session without the code = no access.
+  const { data: f } = await admin.auth.admin.mfa.listFactors({ userId: user.id });
+  const enrolled = (f?.factors ?? []).some((x: any) => x.status === "verified");
+  if (!enrolled) return json({ error: "mfa_setup_required" }, 403);
+  if (claimsOf(jwt).aal !== "aal2") return json({ error: "mfa_required" }, 403);
+
+  try { throttle(user.id, "all", 240, 60_000); } catch (e) { return json({ error: (e as Error).message }, 429); }
 
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "Bad request" }, 400); }

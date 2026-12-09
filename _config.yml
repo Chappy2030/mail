@@ -1,0 +1,6 @@
+# Keep the server code and notes off the public website. (The app itself is only the files in the root.)
+exclude:
+  - supabase
+  - README.md
+  - pc-version
+  - "*.ps1"

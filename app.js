@@ -1,4 +1,6 @@
 'use strict';
+// Never run inside someone else's page (clickjacking): if framed, blank out and break out.
+if (top !== self) { document.documentElement.textContent = ''; try { top.location = self.location; } catch (_) { /* blocked: staying blank is fine */ } throw new Error('framed'); }
 // ChappyMail web app. Talks to the local server's /api.
 
 const $ = (s) => document.querySelector(s);
@@ -82,6 +84,7 @@ async function api(path, body) {
   if (!error) return data;
   let msg = error.message, status = 0;
   try { status = error.context.status; const j = await error.context.json(); msg = j.error || msg; } catch (_) { /* no json */ }
+  if (msg === 'mfa_setup_required') msg = 'Two-step sign-in is required. Turn it on at money.chappy.fish (add an authenticator app), then sign in again.';
   if (status === 401 || msg === 'mfa_required') { showLogin(); throw new Error('Please sign in again'); }
   if (/Failed to send|fetch/i.test(msg) && !status) msg = "Couldn't reach the mail service. Check your connection.";
   throw new Error(msg);
@@ -187,7 +190,7 @@ async function start() {
   const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
   if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') return showLogin('code');
   try { S.accounts = await api('accounts'); }
-  catch (e) { return showLogin(/allowed/.test(e.message) ? 'out' : 'pw', e.message); }
+  catch (e) { return showLogin(/allowed|Two-step/.test(e.message) ? 'out' : 'pw', e.message); }
   S.me = session.user.email;
   paintAvatar($('#meBtn'), { email: S.me, name: '' });
   $('#meBtn').title = S.me;
@@ -833,6 +836,26 @@ const setAvatar = (a) => paintAvatar($('#rAvatar'), a);
 
 const hasRemote = (html) => /(src|background)\s*=\s*["']?\s*(https?:)?\/\//i.test(html) || /url\(\s*["']?\s*(https?:)?\/\//i.test(html);
 
+// Rebuilds an email's HTML without anything that can redirect, load pages or run: no meta, base, link, script,
+// frames, objects, forms or on-click style attributes. Keeps the email's own styles and the look of its <body>.
+function cleanHtml(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const kill = 'meta,base,link,script,iframe,frame,frameset,object,embed,applet,form,noscript,template';
+  doc.querySelectorAll(kill).forEach((n) => n.remove());
+  for (const n of doc.querySelectorAll('*')) {
+    for (const a of [...n.attributes]) {
+      if (/^on/i.test(a.name) || (/^(href|src|xlink:href|action|formaction|background|poster)$/i.test(a.name) && /^\s*(javascript|vbscript):/i.test(a.value))) n.removeAttribute(a.name);
+    }
+  }
+  const wrap = doc.createElement('div');
+  for (const k of ['style', 'bgcolor', 'background', 'text', 'link']) {
+    const v = doc.body.getAttribute(k);
+    if (v == null) continue;
+    wrap.setAttribute(k === 'text' || k === 'link' ? 'data-' + k : k, v);
+  }
+  wrap.append(...doc.body.childNodes);
+  return [...doc.head.querySelectorAll('style')].map((s) => s.outerHTML).join('') + wrap.outerHTML;
+}
 function frameDoc(m) {
   const img = S.showImages ? ' https: http:' : '';
   const csp = "default-src 'none'; style-src 'unsafe-inline'" + (S.showImages ? ' https:' : '') + '; img-src data:' + img + '; font-src data:' + img;
@@ -848,7 +871,7 @@ function frameDoc(m) {
     '<meta name="referrer" content="no-referrer"><base target="_blank">' +
     '<style>' + base + 'body{margin:16px;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-wrap:anywhere}' +
     'img{max-width:100%;height:auto}pre.cm{white-space:pre-wrap;font:inherit;margin:0}blockquote{margin:0 0 0 8px;padding-left:10px;border-left:3px solid #ccc;color:#555}</style></head><body>';
-  if (m.html) return head + m.html;
+  if (m.html) return head + cleanHtml(m.html);
   const text = esc(m.text || '(This email has no text.)').replace(/\bhttps?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]/g, (u) => '<a href="' + u + '">' + u + '</a>');
   return head + '<pre class="cm">' + text + '</pre>';
 }
@@ -1168,7 +1191,8 @@ function notifyNew(fresh) {
   if (!alertsOn() || (!document.hidden && document.hasFocus())) return; // you're already looking at it
   const list = onlyPeople() ? fresh.filter(isPerson) : fresh;
   if (!list.length) return;
-  if (list.length === 1) showAlert(who(list[0].from), list[0].subject || '(no subject)');
+  if (localStorage.getItem('chm-notify-hide') === '1') showAlert('ChappyMail', list.length === 1 ? 'You have a new email' : list.length + ' new emails');
+  else if (list.length === 1) showAlert(who(list[0].from), list[0].subject || '(no subject)');
   else showAlert(list.length + ' new emails', list.slice(0, 3).map((m) => who(m.from)).join(', ') + (list.length > 3 ? '…' : ''));
 }
 async function pollNew() {
@@ -1218,6 +1242,7 @@ function alertsCard() {
   } else if (alertsOn()) {
     card.append(h('p', {}, '✅ New-mail alerts are on.'),
       h('label', { class: 'burner-toggle', style: 'margin:0 0 12px' }, h('input', { type: 'checkbox', checked: onlyPeople(), onchange: (e) => localStorage.setItem('chm-notify-people', e.target.checked ? '1' : '0') }), 'Only alert me for emails from people (not companies)'),
+      h('label', { class: 'burner-toggle', style: 'margin:0 0 12px' }, h('input', { type: 'checkbox', checked: localStorage.getItem('chm-notify-hide') === '1', onchange: (e) => localStorage.setItem('chm-notify-hide', e.target.checked ? '1' : '0') }), 'Hide who it is from and the subject (so nobody can read it on your lock screen)'),
       h('div', {}, h('button', { onclick: () => showAlert('ChappyMail', 'Alerts are working 👍') }, 'Send a test alert'), ' ',
         h('button', { onclick: () => { localStorage.setItem('chm-notify', '0'); showSettings(false); } }, 'Turn off')));
   } else {
